@@ -1,7 +1,7 @@
-baseURL: "https://crzkn.github.io/AI_Post_Daily/"
+baseURL: "https://crzkn.github.io/"
 languageCode: "zh-cn"
 defaultContentLanguage: "zh"
-title: "AI Post Daily"
+title: "CrzKn"
 theme: "PaperMod"
 enableRobotsTXT: true
 buildDrafts: false
@@ -21,7 +21,7 @@ params:
   ShowToc: true
   TocOpen: false
   homeInfoParams:
-    Title: "AI Post Daily"
+    Title: "CrzKn"
     Content: "每天一篇 AI 相关文章，自动发布。"
   socialIcons:
     - name: github

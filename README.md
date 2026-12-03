@@ -1,8 +1,8 @@
-# AI_Post_Daily
+# CrzKn.github.io
 
-Hugo 静态博客，部署在 GitHub Pages，推送即自动发布。
+Hugo 静态站点，部署在 GitHub Pages，推送即自动发布。
 
-- 站点地址：https://crzkn.github.io/AI_Post_Daily/
+- 站点地址：https://crzkn.github.io/
 - 构建：Hugo（extended，版本见 `.github/workflows/deploy.yml`）
 - 主题：PaperMod（git submodule，位于 `themes/PaperMod`）
 - 部署：`main` 分支 push 触发 `.github/workflows/deploy.yml` → GitHub Pages（Actions 构建源）
@@ -39,7 +39,7 @@ PR 合并到 `main` 后 Actions 自动构建并部署，无需手动操作。也
 ## 克隆（注意子模块）
 
 ```bash
-git clone --recurse-submodules https://github.com/CrzKn/AI_Post_Daily.git
+git clone --recurse-submodules https://github.com/CrzKn/CrzKn.github.io.git
 ```
 
 ## 手动触发部署
