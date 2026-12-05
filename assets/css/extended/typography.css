@@ -1,0 +1,25 @@
+:root {
+    --main-width: 660px;
+}
+
+body {
+    font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 17px;
+    line-height: 1.85;
+    letter-spacing: 0.01em;
+    -webkit-font-smoothing: antialiased;
+}
+
+.post-content p {
+    margin-bottom: 1.2em;
+}
+
+.post-title,
+.entry-header h2 {
+    letter-spacing: -0.01em;
+}
+
+.post-content h2 {
+    margin-top: 2.2em;
+    margin-bottom: 0.8em;
+}

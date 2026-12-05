@@ -12,7 +12,8 @@ pagination:
 params:
   author: "CrzKn"
   description: "个人站"
-  defaultTheme: auto
+  defaultTheme: dark
+  disableThemeToggle: true
   ShowReadingTime: true
   ShowShareButtons: false
   ShowPostNavLinks: true
@@ -33,6 +34,10 @@ params:
 
 menu:
   main:
+    - identifier: about
+      name: 关于
+      url: /about/
+      weight: 5
     - identifier: posts
       name: 灵机札记
       url: /posts/
