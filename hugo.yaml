@@ -11,7 +11,7 @@ pagination:
 
 params:
   author: "CrzKn"
-  description: "每天一篇 AI 相关文章"
+  description: "个人站"
   defaultTheme: auto
   ShowReadingTime: true
   ShowShareButtons: false
@@ -20,9 +20,15 @@ params:
   ShowCodeCopyButtons: true
   ShowToc: true
   TocOpen: false
-  homeInfoParams:
-    Title: "CrzKn"
-    Content: "每天一篇 AI 相关文章，自动发布。"
+  profileMode:
+    enabled: true
+    title: "CrzKn"
+    subtitle: "前Java工程师,RPA工程师,乒乓球开球网排名200000+"
+    buttons:
+      - name: 文章
+        url: "/posts/"
+      - name: 标签
+        url: "/tags/"
   socialIcons:
     - name: github
       url: "https://github.com/CrzKn"
