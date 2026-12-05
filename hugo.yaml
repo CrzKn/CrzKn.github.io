@@ -25,7 +25,7 @@ params:
     title: "CrzKn"
     subtitle: "前Java工程师,RPA工程师,乒乓球开球网排名200000+"
     buttons:
-      - name: 文章
+      - name: 灵机札记
         url: "/posts/"
       - name: 标签
         url: "/tags/"
