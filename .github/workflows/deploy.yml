@@ -44,7 +44,8 @@ jobs:
           echo "049bb0a0171a776b82cbd1b0a644e43fbeafe8a67e851c077e2f0d1da6f28a86  dart-sass-1.97.3-linux-x64.tar.gz" | sha256sum -c
           sudo tar -C /usr/local -xf "dart-sass-1.97.3-linux-x64.tar.gz"
           echo "/usr/local/dart-sass" >> "${GITHUB_PATH}"
-          sass --version
+          # GITHUB_PATH 仅对后续步骤生效，当前步骤需用绝对路径验证
+          /usr/local/dart-sass/sass --version
 
       - name: Build
         run: |
