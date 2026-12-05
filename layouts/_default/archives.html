@@ -1,0 +1,27 @@
+{{/* 归档页：spectra 风格，按年份分组展示两个栏目的全部文章 */}}
+{{ define "main" }}
+
+<main class="main-content">
+  <div class="section-label">{{ .Title }}</div>
+  <h2 class="section-title">{{ .Title }}</h2>
+
+  {{ $pages := where site.RegularPages "Type" "in" (slice "posts" "code") }}
+  {{ range $pages.GroupByDate "2006" }}
+  <section class="archive-year">
+    <h3 class="archive-year-title">{{ .Key }}</h3>
+    <ul class="archive-list">
+      {{ range .Pages.ByDate.Reverse }}
+      <li class="archive-item">
+        <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "01-02" }}</time>
+        <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+        <span class="archive-section">{{ .CurrentSection.Title }}</span>
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+</main>
+
+{{- partial "footer.html" . -}}
+
+{{ end }}

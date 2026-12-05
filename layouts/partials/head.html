@@ -1,0 +1,26 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+{{/* 固定深色：忽略系统偏好，并写入 localStorage 使 theme-toggle.js 不再覆盖 */}}
+<script>
+(function(){
+  var d=document.documentElement;
+  d.setAttribute('data-theme','dark');
+  try{localStorage.setItem('theme','dark');}catch(e){}
+  {{- $loadingEnabled := ne site.Params.enableLoadingAnimation false -}}
+  {{ if not $loadingEnabled }}d.classList.add('spectra-revisit');{{ else }}if(sessionStorage.getItem('spectra-loaded'))d.classList.add('spectra-revisit');{{ end }}
+  if(localStorage.getItem('sidebar-collapsed')==='true')d.classList.add('sidebar-collapsed');
+  if(localStorage.getItem('termsView')==='list')d.classList.add('terms-view-list');
+  d.classList.add('js');
+  {{- if ne site.Params.enableScrollAnimation false }}
+  d.classList.add('scroll-animate');
+  {{- end }}
+})();
+</script>
+{{- partial "head/meta.html" . -}}
+{{- partial "head/opengraph.html" . -}}
+{{- partial "head/styles.html" . -}}
+{{- partial "head/katex.html" . -}}
+
+{{- with site.Params.goatcounter }}
+<script data-goatcounter="https://{{ . }}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+{{- end }}

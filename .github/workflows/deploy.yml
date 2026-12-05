@@ -38,6 +38,14 @@ jobs:
           hugo-version: "0.168.0"
           extended: true
 
+      - name: Install Dart Sass
+        run: |
+          curl -sLJO "https://github.com/sass/dart-sass/releases/download/1.97.3/dart-sass-1.97.3-linux-x64.tar.gz"
+          echo "049bb0a0171a776b82cbd1b0a644e43fbeafe8a67e851c077e2f0d1da6f28a86  dart-sass-1.97.3-linux-x64.tar.gz" | sha256sum -c
+          sudo tar -C /usr/local -xf "dart-sass-1.97.3-linux-x64.tar.gz"
+          echo "/usr/local/dart-sass" >> "${GITHUB_PATH}"
+          sass --version
+
       - name: Build
         run: |
           hugo --minify --gc \

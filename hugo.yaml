@@ -1,59 +1,76 @@
 baseURL: "https://crzkn.github.io/"
-languageCode: "zh-cn"
 defaultContentLanguage: "zh"
+defaultContentLanguageInSubdir: false
 title: "CrzKn"
-theme: "PaperMod"
+theme: "hugo-theme-spectra"
 enableRobotsTXT: true
 buildDrafts: false
 buildFuture: false
+timeout: "300s"
+
 pagination:
   pagerSize: 10
 
 params:
-  author: "CrzKn"
-  description: "个人站"
   goatcounter: "crzkn"
-  defaultTheme: dark
-  disableThemeToggle: true
-  ShowReadingTime: true
-  ShowShareButtons: false
-  ShowPostNavLinks: true
-  ShowBreadCrumbs: true
-  ShowCodeCopyButtons: true
-  ShowToc: true
-  TocOpen: false
-  profileMode:
-    enabled: true
-    title: "CrzKn"
-    subtitle: "Java / RPA 工程师，现专注 AI"
-    buttons:
-      - name: 灵机札记
-        url: "/posts/"
-      - name: 故码集
-        url: "/code/"
-  socialIcons:
-    - name: github
-      url: "https://github.com/CrzKn"
+  homepagePostsLimit: 10
+  cardSummaryLength: 150
+  relatedPostsLimit: 3
+  share: false
+  bannerHighlight: "CrzKn"
+  bannerSubtitle: "Java / RPA 工程师，现专注 AI"
+  googleFontsURL: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;600;700&display=swap"
+  customCSS:
+    - "css/custom.css"
+  sidebar:
+    showAllPosts: true
+    showCategories: false
+    showTags: true
+    showRecent: true
+    tagsLimit: 20
+    recentLimit: 5
+  style:
+    fontDisplay: "'Outfit', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif"
+    fontBody: "'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif"
+    fontMono: "'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace"
 
-menu:
-  main:
-    - identifier: about
-      name: 关于
-      url: /about/
-      weight: 5
-    - identifier: posts
-      name: 灵机札记
-      url: /posts/
-      weight: 10
-    - identifier: code
-      name: 故码集
-      url: /code/
-      weight: 15
-    - identifier: tags
-      name: 标签
-      url: /tags/
-      weight: 20
-    - identifier: archives
-      name: 归档
-      url: /archives/
-      weight: 30
+languages:
+  zh:
+    locale: "zh-cn"
+    label: "简体中文"
+    weight: 1
+    title: "CrzKn"
+    params:
+      description: "个人站"
+      author: "CrzKn"
+      tagline: "// Java · RPA · AI"
+      bio: "Java / RPA 工程师，现专注 AI"
+      social:
+        - name: GitHub
+          url: "https://github.com/CrzKn"
+    menus:
+      main:
+        - name: 首页
+          pageRef: "/"
+          weight: 1
+          pre: "⌂"
+        - name: 灵机札记
+          pageRef: "/posts"
+          weight: 2
+          pre: "✎"
+        - name: 故码集
+          pageRef: "/code"
+          weight: 3
+          pre: "⌘"
+        - name: 标签
+          pageRef: "/tags"
+          weight: 4
+          pre: "#"
+        - name: 归档
+          pageRef: "/archives"
+          weight: 5
+          pre: "▤"
+        - name: 关于
+          pageRef: "/about"
+          weight: 6
+          pre: "◉"

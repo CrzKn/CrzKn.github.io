@@ -1,0 +1,143 @@
+/* 站点自定义样式（经 params.customCSS 加载）
+   1. 正文排版约束（原 PaperMod extended CSS 迁移）
+   2. 归档页样式（配套 layouts/_default/archives.html） */
+
+.single-layout > .article-content {
+    max-width: 660px;
+}
+
+.single-layout > .article-content p,
+.single-layout > .article-content li {
+    font-size: 17px;
+    line-height: 1.85;
+}
+
+.single-layout > .article-content p {
+    margin-bottom: 1.2em;
+}
+
+.single-layout > .article-content h2 {
+    margin-top: 2.2em;
+    margin-bottom: 0.8em;
+}
+
+/* 归档页 */
+.archive-year {
+    margin-bottom: 2.5rem;
+}
+
+.archive-year-title {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    color: var(--accent);
+    margin: 0 0 0.75rem;
+}
+
+.archive-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.archive-item {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.archive-item time {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.archive-item a {
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: color var(--transition);
+}
+
+.archive-item a:hover {
+    color: var(--accent);
+}
+
+.archive-section {
+    flex: none;
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+/* 分页组件修正
+   结构：ul.pagination > li.page-item > a.page-link（箭头为 a > span 嵌套） */
+.pagination {
+    list-style: none;
+    margin: 3rem 0 0;
+    padding: 0;
+    gap: 0.5rem;
+}
+
+/* 只保留一层边框：统一由 .page-link 绘制 */
+.pagination .page-item > .page-link {
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    display: inline-flex;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    height: 2.25rem;
+    justify-content: center;
+    line-height: 1;
+    min-width: 2.25rem;
+    padding: 0 0.6rem;
+    text-decoration: none;
+    transition: color var(--transition), border-color var(--transition), background-color var(--transition);
+}
+
+/* 移除箭头内层 span 的边框与内边距，消除双层框 */
+.pagination .page-link > span {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    padding: 0;
+}
+
+.pagination .page-item > a.page-link:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* 当前页：与外层同样使用圆形圆角，不再出现方框套圆框 */
+.pagination .page-item.active {
+    background: none;
+}
+
+.pagination .page-item.active > .page-link {
+    background: var(--accent);
+    border-color: var(--accent);
+    border-radius: 999px;
+    color: #fff;
+}
+
+/* 悬停当前页时保持白字，避免蓝底蓝字看不清 */
+.pagination .page-item.active > a.page-link:hover,
+.pagination .page-item.active > a.page-link:focus {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+/* 禁用态（首页/上一页）保持弱化且不响应悬停 */
+.pagination .page-item.disabled > .page-link,
+.pagination .page-item.disabled > a.page-link:hover {
+    border-color: var(--border);
+    color: var(--text-secondary);
+    opacity: 0.45;
+    pointer-events: none;
+}
