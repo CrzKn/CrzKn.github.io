@@ -36,7 +36,7 @@ params:
 menu:
   main:
     - identifier: posts
-      name: 文章
+      name: 灵机札记
       url: /posts/
       weight: 10
     - identifier: tags
