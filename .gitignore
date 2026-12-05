@@ -1,5 +1,6 @@
 public/
 resources/
+.trae/
 .hugo_build.lock
 .DS_Store
 Thumbs.db
