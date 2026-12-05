@@ -1,4 +1,8 @@
 <div class="sidebar-footer">
+  <button class="theme-toggle" id="themeToggle" aria-label="{{ i18n "toggle_theme" }}">
+    <span id="themeIcon">&#9728;</span>
+    <span id="themeLabel">{{ i18n "light_mode" }}</span>
+  </button>
   {{ if hugo.IsMultilingual }}
   <div class="lang-switcher">
     {{ range .Translations }}

@@ -1,11 +1,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-{{/* 固定深色：忽略系统偏好，并写入 localStorage 使 theme-toggle.js 不再覆盖 */}}
+{{/* Prevent FOUC: apply saved theme + mark revisits before any rendering */}}
 <script>
 (function(){
   var d=document.documentElement;
-  d.setAttribute('data-theme','dark');
-  try{localStorage.setItem('theme','dark');}catch(e){}
+  var t=localStorage.getItem('theme')||(window.matchMedia('(prefers-color-scheme:light)').matches?'light':'dark');
+  d.setAttribute('data-theme',t);
   {{- $loadingEnabled := ne site.Params.enableLoadingAnimation false -}}
   {{ if not $loadingEnabled }}d.classList.add('spectra-revisit');{{ else }}if(sessionStorage.getItem('spectra-loaded'))d.classList.add('spectra-revisit');{{ end }}
   if(localStorage.getItem('sidebar-collapsed')==='true')d.classList.add('sidebar-collapsed');
