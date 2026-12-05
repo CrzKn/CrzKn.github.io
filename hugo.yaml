@@ -12,7 +12,7 @@ pagination:
 params:
   author: "CrzKn"
   description: "个人站"
-  goatcounter: ""
+  goatcounter: "crzkn"
   defaultTheme: dark
   disableThemeToggle: true
   ShowReadingTime: true
