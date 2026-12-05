@@ -11,6 +11,9 @@ timeout: "300s"
 pagination:
   pagerSize: 10
 
+outputs:
+  home: ["HTML", "RSS", "JSON"]
+
 params:
   goatcounter: "crzkn"
   homepagePostsLimit: 10

@@ -1,0 +1,16 @@
+{{/* 搜索索引：覆盖主题默认模板，使 posts 与 code 两个栏目都可被搜索 */}}
+{{- $pages := where site.RegularPages "Section" "in" (slice "posts" "code") -}}
+{{- $index := slice -}}
+{{- range $pages -}}
+  {{- $entry := dict
+    "title" (default "(Untitled)" .Title)
+    "permalink" .RelPermalink
+    "date" (.Date.Format "2006-01-02")
+    "description" (default "" .Description)
+    "content" (.Plain | truncate 300)
+    "tags" (default (slice) .Params.tags)
+    "section" .CurrentSection.Title
+  -}}
+  {{- $index = $index | append $entry -}}
+{{- end -}}
+{{- $index | jsonify -}}
