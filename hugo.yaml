@@ -24,7 +24,7 @@ params:
   profileMode:
     enabled: true
     title: "CrzKn"
-    subtitle: "前Java工程师,RPA工程师,乒乓球开球网排名200000+"
+    subtitle: "Java / RPA 工程师，现专注 AI"
     buttons:
       - name: 灵机札记
         url: "/posts/"
