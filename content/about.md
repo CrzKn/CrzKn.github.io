@@ -22,14 +22,6 @@ ShowToc: false
 - RPA 与大模型结合：流程自动化的边界在哪里
 - 开源模型的落地：本地部署、量化、推理成本
 
-## 证书
-
-- 影刀 RPA 高级证书
-
-## 工作之外
-
-打乒乓球，开球网积分排名 200000+。
-
 ## 联系
 
 - GitHub：[github.com/CrzKn](https://github.com/CrzKn)

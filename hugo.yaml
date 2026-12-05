@@ -28,6 +28,8 @@ params:
     buttons:
       - name: 灵机札记
         url: "/posts/"
+      - name: 故码集
+        url: "/code/"
   socialIcons:
     - name: github
       url: "https://github.com/CrzKn"
@@ -42,6 +44,10 @@ menu:
       name: 灵机札记
       url: /posts/
       weight: 10
+    - identifier: code
+      name: 故码集
+      url: /code/
+      weight: 15
     - identifier: tags
       name: 标签
       url: /tags/
