@@ -14,6 +14,14 @@ pagination:
 outputs:
   home: ["HTML", "RSS", "JSON"]
 
+markup:
+  highlight:
+    # 使用 class 输出高亮，交给主题 CSS 变量控制配色（浅色模式跟随主题，避免内联深色背景）
+    noClasses: false
+    guessSyntax: true
+    lineNos: false
+    lineNumbersInTable: true
+
 params:
   goatcounter: "crzkn"
   homepagePostsLimit: 10
