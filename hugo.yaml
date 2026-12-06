@@ -65,15 +65,19 @@ languages:
           pageRef: "/code"
           weight: 3
           pre: "⌘"
+        - name: 码到渠成
+          pageRef: "/vibe-coding"
+          weight: 4
+          pre: "✨"
         - name: 标签
           pageRef: "/tags"
-          weight: 4
+          weight: 5
           pre: "#"
         - name: 归档
           pageRef: "/archives"
-          weight: 5
+          weight: 6
           pre: "▤"
         - name: 关于
           pageRef: "/about"
-          weight: 6
+          weight: 7
           pre: "◉"
