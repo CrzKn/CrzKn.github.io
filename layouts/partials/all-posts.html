@@ -1,0 +1,6 @@
+{{- /* 汇总所有分栏下的文章（含子目录），后续新增分栏会自动纳入 */ -}}
+{{- $sections := slice -}}
+{{- range site.Sections -}}
+  {{- $sections = $sections | append .Section -}}
+{{- end -}}
+{{- return (where site.RegularPages "Section" "in" $sections) -}}

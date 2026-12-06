@@ -1,5 +1,5 @@
-{{/* 搜索索引：覆盖主题默认模板，使 posts 与 code 两个栏目都可被搜索 */}}
-{{- $pages := where site.RegularPages "Section" "in" (slice "posts" "code") -}}
+{{/* 搜索索引：覆盖主题默认模板，使所有分栏的文章都可被搜索 */}}
+{{- $pages := partial "all-posts.html" . -}}
 {{- $index := slice -}}
 {{- range $pages -}}
   {{- $entry := dict

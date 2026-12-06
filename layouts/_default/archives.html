@@ -1,11 +1,11 @@
-{{/* 归档页：spectra 风格，按年份分组展示两个栏目的全部文章 */}}
+{{/* 归档页：spectra 风格，按年份分组展示所有分栏的全部文章 */}}
 {{ define "main" }}
 
 <main class="main-content">
   <div class="section-label">{{ .Title }}</div>
   <h2 class="section-title">{{ .Title }}</h2>
 
-  {{ $pages := where site.RegularPages "Type" "in" (slice "posts" "code") }}
+  {{ $pages := partial "all-posts.html" . }}
   {{ range $pages.GroupByDate "2006" }}
   <section class="archive-year">
     <h3 class="archive-year-title">{{ .Key }}</h3>

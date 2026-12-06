@@ -1,0 +1,10 @@
+{{ if ne site.Params.sidebar.showRecent false }}
+<div class="sidebar-recent">
+  <div class="sidebar-nav-label">{{ i18n "recent" }}</div>
+  {{/* 与首页一致：汇总所有分栏的最新文章，新增分栏自动纳入 */}}
+  {{ $posts := partial "all-posts.html" . }}
+  {{ range first (site.Params.sidebar.recentLimit | default 5) $posts.ByDate.Reverse }}
+  <a href="{{ .RelPermalink }}" class="sidebar-recent-item">{{ .Title }}</a>
+  {{ end }}
+</div>
+{{ end }}
