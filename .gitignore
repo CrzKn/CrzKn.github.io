@@ -1,6 +1,7 @@
 public/
 resources/
 .trae/
+AGENTS.md
 .hugo_build.lock
 .DS_Store
 Thumbs.db
