@@ -54,7 +54,7 @@ languages:
     params:
       description: "个人站"
       author: "CrzKn"
-      tagline: "// Java · RPA · AI"
+      tagline: "Java · RPA · AI"
       bio: "Java / RPA 工程师，现专注 AI"
       social:
         - name: GitHub
@@ -65,18 +65,18 @@ languages:
           pageRef: "/"
           weight: 1
           pre: "⌂"
+        - name: 码到渠成
+          pageRef: "/vibe-coding"
+          weight: 2
+          pre: "✨"
         - name: 灵机札记
           pageRef: "/posts"
-          weight: 2
+          weight: 3
           pre: "✎"
         - name: 故码集
           pageRef: "/code"
-          weight: 3
-          pre: "⌘"
-        - name: 码到渠成
-          pageRef: "/vibe-coding"
           weight: 4
-          pre: "✨"
+          pre: "⌘"
         - name: 标签
           pageRef: "/tags"
           weight: 5

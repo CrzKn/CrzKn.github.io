@@ -14,7 +14,7 @@ Hugo 静态站点，部署在 GitHub Pages。`main` 分支 push 后由 GitHub Ac
 .
 ├─ archetypes/default.md          # hugo new 使用的默认 frontmatter
 ├─ content/
-│  ├─ posts/                      # 「灵机札记」AI 日更，扁平 Markdown 文件
+│  ├─ posts/                      # 「灵机札记」AI 撰写，扁平 Markdown 文件
 │  ├─ code/                       # 「故码集」代码笔记，每篇一个 page bundle
 │  ├─ about.md                    # 关于页
 │  └─ archives.md                 # 归档页入口（layout: archives）

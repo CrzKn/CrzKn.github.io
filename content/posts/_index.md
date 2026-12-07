@@ -1,4 +1,4 @@
 ---
 title: "灵机札记"
-description: "每天一篇 AI 相关文章"
+description: "记录 AI 行业动态，全部由 AI 撰写"
 ---
