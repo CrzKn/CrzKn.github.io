@@ -1,0 +1,10 @@
+# 首页作品数据
+# 每项对应首页一张作品卡片；在 layouts/index.html 中通过 site.Data.home.works 循环读取。
+# 图片建议放 assets/home/works/，模板里用 resources.Get 处理后再输出。
+#
+# 示例结构（去掉注释即可生效）：
+# - title: 作品名称
+#   desc: 一句话介绍
+#   link: /vibe-coding/example/
+#   image: home/works/example.png
+#   tags: ["AI", "RPA"]
