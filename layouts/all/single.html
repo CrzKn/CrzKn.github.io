@@ -1,0 +1,33 @@
+{{/* 所有文章页：按分栏分组展示全部文章，数据源与首页、归档、搜索索引一致 */}}
+{{ define "main" }}
+
+<main class="main-content">
+  <div class="section-label">{{ .Title }}</div>
+  <h2 class="section-title">{{ .Title }}</h2>
+
+  {{ $posts := partial "all-posts.html" . }}
+  {{ range site.Sections }}
+  {{ $section := . }}
+  {{ $pages := where $posts "Section" $section.Section }}
+  {{ with $pages }}
+  <section class="archive-year">
+    <h3 class="archive-year-title">
+      <a href="{{ $section.RelPermalink }}" class="all-posts-section-link">{{ $section.Title }}</a>
+      <span class="all-posts-section-count">{{ len . }}</span>
+    </h3>
+    <ul class="archive-list">
+      {{ range .ByDate.Reverse }}
+      <li class="archive-item">
+        <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+        <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+  {{ end }}
+</main>
+
+{{- partial "footer.html" . -}}
+
+{{ end }}

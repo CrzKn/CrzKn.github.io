@@ -8,6 +8,10 @@ buildDrafts: false
 buildFuture: false
 timeout: "300s"
 
+# 只启用 tag：站内文章不使用 categories，关闭后 /categories/ 空页面不再生成
+taxonomies:
+  tag: tags
+
 pagination:
   pagerSize: 10
 
@@ -34,8 +38,6 @@ params:
   customCSS:
     - "css/custom.css"
   sidebar:
-    showAllPosts: true
-    showCategories: false
     showTags: true
     showRecent: true
     tagsLimit: 20
