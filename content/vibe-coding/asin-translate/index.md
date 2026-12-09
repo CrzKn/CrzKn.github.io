@@ -1,5 +1,5 @@
 ---
-title: "用 Coze 工作流翻译 ASIN 评论"
+title: "Coze + 影刀 RPA：一条自动化 ASIN 评论翻译工作流"
 date: 2026-12-09T15:10:00+08:00
 tags: ["coze", "RPA", "python"]
 ---
