@@ -3,7 +3,124 @@
 {{ if ne site.Params.showBanner false }}{{- partial "banner.html" . -}}{{ end }}
 
 <main class="main-content">
-  {{/* 首页暂不展示文章列表，后续在此放其他作品 */}}
+  {{ with hugo.Data.home.works }}
+  <section class="works" aria-labelledby="works-title">
+    <div class="works-head">
+      <h2 class="works-title" id="works-title">作品</h2>
+      <div class="works-tabs" role="tablist" aria-label="切换作品">
+        {{ range $i, $work := . }}
+        <button
+          class="works-tab{{ if eq $i 0 }} is-active{{ end }}"
+          type="button"
+          role="tab"
+          id="work-tab-{{ $i }}"
+          aria-controls="work-panel-{{ $i }}"
+          aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}"
+          tabindex="{{ if eq $i 0 }}0{{ else }}-1{{ end }}"
+          data-work-tab="{{ $i }}"
+        >{{ $work.title }}</button>
+        {{ end }}
+      </div>
+    </div>
+    <div class="works-panels">
+      {{ range $i, $work := . }}
+      {{ $number := printf "%02d" (add $i 1) }}
+      {{ $cover := "" }}
+      {{ with $work.image }}{{ with resources.Get . }}{{ $cover = . }}{{ end }}{{ end }}
+      {{ $updated := "" }}
+      {{ with $work.updated }}
+        {{ $updated = . }}
+        {{ if eq (printf "%T" .) "time.Time" }}{{ $updated = .Format "2006.01.02" }}{{ end }}
+      {{ end }}
+      <article
+        class="work-card work-panel"
+        id="work-panel-{{ $i }}"
+        role="tabpanel"
+        aria-labelledby="work-tab-{{ $i }}"
+        data-work-panel="{{ $i }}"
+        {{ if ne $i 0 }}hidden{{ end }}
+      >
+        <div class="work-media{{ if not $cover }} is-placeholder{{ end }}">
+          {{ with $cover }}
+          {{ $thumb := .Resize "1200x webp q82" }}
+          <img src="{{ $thumb.RelPermalink }}" width="{{ $thumb.Width }}" height="{{ $thumb.Height }}" alt="{{ $work.title }} 预览图" loading="lazy" decoding="async">
+          {{ else }}
+          <span class="work-media-mark" aria-hidden="true">{{ $work.title }}</span>
+          {{ end }}
+        </div>
+        <div class="work-body">
+          <p class="work-kicker">
+            <span class="work-number">{{ with $work.number }}{{ . }}{{ else }}{{ $number }}{{ end }}</span>
+            {{ with $work.category }}<span class="work-category">· {{ . }}</span>{{ end }}
+          </p>
+          <h3 class="work-title">{{ $work.title }}</h3>
+          <div class="work-meta">
+            {{ with $work.stars }}<span class="work-stars">★ {{ lang.FormatNumber 0 . }} Star</span>{{ end }}
+            {{ with $updated }}<span class="work-updated">最近更新 {{ . }}</span>{{ end }}
+          </div>
+          {{ with $work.summary }}<p class="work-summary">{{ . }}</p>{{ end }}
+          {{ with $work.intro }}<p class="work-intro">{{ . }}</p>{{ end }}
+          {{ with $work.features }}
+          <ul class="work-features">
+            {{ range . }}<li>{{ . }}</li>{{ end }}
+          </ul>
+          {{ end }}
+          {{ with $work.tags }}
+          <ul class="work-tags">
+            {{ range . }}<li>{{ . }}</li>{{ end }}
+          </ul>
+          {{ end }}
+          <div class="work-actions">
+            {{ with $work.github }}
+            <a class="work-btn work-btn-primary" href="{{ . }}" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+            {{ end }}
+            {{ with $work.detail }}
+            <a class="work-btn" href="{{ . }}">查看详情 <span aria-hidden="true">↗</span></a>
+            {{ end }}
+            {{ with $work.demo }}
+            <a class="work-btn" href="{{ . }}" target="_blank" rel="noopener noreferrer">{{ with $work.demoLabel }}{{ . }}{{ else }}在线预览{{ end }} <span aria-hidden="true">↗</span></a>
+            {{ end }}
+          </div>
+        </div>
+      </article>
+      {{ end }}
+    </div>
+  </section>
+  <script>
+    (function () {
+      var tabs = document.querySelectorAll('[data-work-tab]');
+      var panels = document.querySelectorAll('[data-work-panel]');
+      if (!tabs.length || tabs.length !== panels.length) return;
+
+      function activate(index, focus) {
+        tabs.forEach(function (tab, i) {
+          var active = i === index;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.setAttribute('tabindex', active ? '0' : '-1');
+          if (active && focus) tab.focus();
+        });
+        panels.forEach(function (panel, i) {
+          panel.hidden = i !== index;
+        });
+      }
+
+      tabs.forEach(function (tab, i) {
+        tab.addEventListener('click', function () { activate(i); });
+        tab.addEventListener('keydown', function (event) {
+          var next = null;
+          if (event.key === 'ArrowRight') next = (i + 1) % tabs.length;
+          if (event.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+          if (next === null) return;
+          event.preventDefault();
+          activate(next, true);
+        });
+      });
+
+      activate(0);
+    })();
+  </script>
+  {{ end }}
 </main>
 
 {{- partial "footer.html" . -}}

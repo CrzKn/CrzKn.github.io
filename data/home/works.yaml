@@ -1,10 +1,45 @@
 # 首页作品数据
-# 每项对应首页一张作品卡片；在 layouts/index.html 中通过 site.Data.home.works 循环读取。
-# 图片建议放 assets/home/works/，模板里用 resources.Get 处理后再输出。
+# 每项对应首页一张作品卡片；在 layouts/index.html 中通过 hugo.Data.home.works 循环读取。
 #
-# 示例结构（去掉注释即可生效）：
-# - title: 作品名称
-#   desc: 一句话介绍
-#   link: /vibe-coding/example/
-#   image: home/works/example.png
-#   tags: ["AI", "RPA"]
+# 可用字段：
+#   title       作品名称（必填）
+#   category    卡片右上角的小标签，如「桌面工作台」
+#   summary     一句话项目描述
+#   intro       项目简介（段落，可省略）
+#   features    项目要点列表，渲染为分隔线行
+#   updated     最近更新时间，建议写成字符串，如 "2026.12.09"
+#   stars       Star 数（数字），不需要就删掉
+#   tags        技术栈标签
+#   github      GitHub 地址，渲染为主按钮
+#   detail      文章地址，渲染为「查看详情」按钮
+#   demo        在线预览地址（可选），渲染为次按钮
+#   demoLabel   次按钮文案，默认「在线预览」
+#   image       预览图，放在 assets/ 下，如 home/works/example.png
+
+- title: "Daily Work Todo"
+  category: "效率工具"
+  summary: "把 txt 待办清单换成看板：待规划、待办、进行中、已完成四列并排，拖一下卡片就换状态。"
+  intro: "Spring Boot 4 + Vue 3 + MySQL 8 前后端分离，单用户、无登录，适合本机或可信内网；筛选、分页、排序全部下推到后端 SQL。"
+  features:
+    - "看板拖拽排序，逾期标红，关键字 / 优先级 / 标签 / 截止时间组合筛选"
+    - "周期任务支持每日、每周、每月与 cron，漏跑可补生成、失败可重试"
+    - "归档、站内通知、统计看板，数据可导出 JSON 备份"
+  updated: "2026.12.10"
+  tags: ["Spring Boot", "Vue 3", "MySQL"]
+  github: "https://github.com/CrzKn/daily_work_todo"
+  detail: "/vibe-coding/daily_work_todo/"
+  image: "home/works/daily-work-todo.png"
+
+- title: "Red_Card"
+  category: "Harness 插件"
+  summary: "写图文最烦的排版交给它：文案原样排进设计稿，一键出 1080×1440 的小红书轮播图。"
+  intro: "DeepSeek Harness 插件，自身不调用 LLM，只做断行、避头尾、自动缩放与分页；相同输入永远得到相同输出。"
+  features:
+    - "三种输入：自动切页、Agent 编排拆页、原文出图"
+    - "拖蓝框标出文字区，模板库持久保存，样式可编辑"
+    - "超过页数上限自动缩字号重排，支持 DOCX / TXT / MD / HTML 导入"
+  updated: "2026.12.06"
+  tags: ["DeepSeek Harness", "Vibe Coding"]
+  github: "https://github.com/CrzKn/red_card"
+  detail: "/vibe-coding/red-card/"
+  image: "home/works/red-card.png"
