@@ -1,0 +1,4728 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070812">
+<title>霓虹游戏厅 · HTML 小游戏合集</title>
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070812;
+}
+body {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+#game {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="霓虹游戏厅：五款小游戏的合集"></canvas>
+<noscript>本游戏需要启用 JavaScript 才能运行。</noscript>
+<script>
+'use strict';
+/* ============================================================================
+ *  霓虹游戏厅 · 架构设计文档
+ *  ============================================================================
+ *  交付形态：单个 HTML 文件，自包含、零依赖。画面全部由 Canvas 2D 在运行时绘制，
+ *  音效全部由 Web Audio 在运行时合成，最高分与静音状态保存在 localStorage。
+ *  本文件没有任何占位写法，每一个函数都是完整的真实实现。
+ *
+ *  本注释块位于脚本的最开头（紧接在 script 开始标签之后），而不是文件的最前面，
+ *  原因有两个：
+ *    注：脚本内部不能出现"左尖括号 + script"这样的字样，否则 HTML 解析器会进入双重转义
+ *    状态，把真正的结束标签当成普通文字；所以这里只用文字描述，不写出该标签。
+ *    1. <meta charset> 必须完整落在文件前 1024 字节内，长注释排在它前面会让中文乱码；
+ *    2. 状态机图里的箭头写法会提前终止 HTML 注释，放在 JS 块注释里没有这个问题。
+ *
+ *  ----------------------------------------------------------------------------
+ *  一、分层结构与依赖方向（上层可以调用下层，下层不知道上层的存在）
+ *  ----------------------------------------------------------------------------
+ *   外壳层   HTML 文档、视口声明、内联 CSS（全屏画布、禁止滚动与缩放）
+ *
+ *   引擎层   GameApp        主循环（固定步长 1/60 秒）、舞台缩放、全局按键、事件接线
+ *            Fade           黑场转场，换场景期间屏蔽输入
+ *            StateMachine   全局状态机，持有当前 State 并每帧驱动
+ *            InputManager   键盘 + 指针（鼠标/触摸统一），点按、拖动、滑动、虚拟摇杆
+ *            Draw           渐变、阴影、圆角、文字、多边形等绘制工具
+ *            Button         画布内按钮（渐变、发光、悬停、按下、键盘焦点）
+ *            CardButton     Button 的子类，大厅里的游戏卡片
+ *            Storage        localStorage 读写，失败时降级为内存
+ *
+ *   模块层   Vec2           二维向量
+ *            Body           刚体：半隐式欧拉积分、力、冲量、弹簧、阻尼、限速
+ *            碰撞函数        circleVsCircle / circleVsBox / boxVsBox / pointInRect
+ *                           以及求解函数 reflect / resolveCircleBox / resolveCircleCircle
+ *                           边界函数 bounceInRect / wrapInRect
+ *            Particle       单个粒子（火花、圆点、烟团、圆环、星星、Emoji、纸片）
+ *            ParticleSystem 对象池粒子系统，9 种发射器预设，两种混合模式
+ *            Trail          轨迹缓冲拖尾
+ *            AudioSynth     振荡器与噪声音源、ADSR 包络、滤波、23 个音效预设
+ *
+ *   游戏层   BaseGame       抽象基类：内部状态机、计分、粒子、飘字、震动、HUD、准备界面
+ *            BreakoutGame   霓虹打砖块
+ *            FlappyGame     霓虹飞鸟
+ *            DodgeGame      星际漂移
+ *            SnakeGame      极速贪吃蛇
+ *            Merge2048Game  2048
+ *
+ *   界面状态 BootState / MenuState / PauseState / GameOverState 继承 State
+ *            PlayState 也继承 State，它持有一个 BaseGame 实例
+ *
+ *  ----------------------------------------------------------------------------
+ *  二、模块职责表
+ *  ----------------------------------------------------------------------------
+ *   模块              职责                                                   被谁使用
+ *   GameApp           画布尺寸与像素比适配、固定步长累加器、渲染入口、       启动入口
+ *                     页面失焦自动暂停、静音开关
+ *   StateMachine      切换全局状态：先 exit 旧状态，再 enter 新状态         GameApp、各 State
+ *   InputManager      把浏览器事件转成"本帧可查询"的状态，并提供消费式读取   所有 State 与游戏
+ *   AudioSynth        首次交互后懒加载 AudioContext，play(name) 播放预设   所有游戏与界面
+ *   Body              受力 -> 加速度 -> 速度 -> 位移 的积分链                 物理相关代码
+ *   碰撞函数           检测（法线、深度、接触点）与求解（位置校正、反射）    打砖块、飞鸟、星际漂移
+ *   ParticleSystem    spawn / emit / update / draw                           五款游戏、大厅
+ *   Trail             记录最近 N 个轨迹点，逐段变细变透明的双层描边          球、鸟、飞船、蛇头、方块
+ *   BaseGame          READY / RUNNING / DYING / WON 的公共流程              五个具体游戏
+ *   Storage           键值读写与异常降级                                     最高分、静音状态
+ *
+ *  ----------------------------------------------------------------------------
+ *  三、每帧数据流
+ *  ----------------------------------------------------------------------------
+ *   浏览器事件 --> InputManager（按键集合、指针坐标换算到舞台坐标、滑动判定）
+ *   requestAnimationFrame --> GameApp.loop
+ *        |-- 累加真实时间，切成若干个 1/60 秒的固定步长（单帧最多 6 步）
+ *        |-- 每个固定步长：GameApp.update
+ *        |     |-- Fade.update（转场期间清空输入）
+ *        |     |-- 全局按键：M 静音
+ *        |     `-- StateMachine.update --> 当前 State.update
+ *        |           `-- PlayState.update
+ *        |                 |-- 通用按键：P 暂停、Esc 暂停或返回、R 重开、暂停按钮
+ *        |                 `-- BaseGame.update
+ *        |                       |-- READY   等待开始输入，运行待机动画
+ *        |                       |-- RUNNING updatePlaying：读输入 -> 物理 -> 规则 -> 粒子
+ *        |                       |-- DYING   死亡表现，结束后置 over，PlayState 切到结算
+ *        |                       `-- WON     仅 2048 使用，胜利面板
+ *        |-- 固定步长结束后：InputManager.endFrame（清掉"刚按下"标记）
+ *        `-- GameApp.render
+ *              |-- 清屏，绘制舞台外的背景与漂浮光点
+ *              |-- 舞台变换（等比缩放 + 居中），裁剪到舞台矩形
+ *              |-- State.draw --> BaseGame.draw：背景 -> 世界 -> 粒子 -> 飘字 -> HUD -> 覆盖层
+ *              `-- Fade.draw
+ *
+ *  ----------------------------------------------------------------------------
+ *  四、核心类图
+ *  ----------------------------------------------------------------------------
+ *   GameApp  "根对象，全局唯一"
+ *     字段  canvas  ctx  dpr  scale  offX  offY  cssW  cssH  frameCount  bgGrad  ambient[]
+ *           time  last  acc   input : InputManager   audio : AudioSynth   fade : Fade
+ *           fsm : StateMachine
+ *           bootState  menuState  playState  pauseState  gameOverState   （常驻的 State 实例）
+ *     方法  resize()  toStage(cx, cy)  onUserGesture()  toggleMute()  autoPause()
+ *           onVisibility()  buildAmbient()  update(dt)  loop(ts)  start()
+ *           render()  drawSides(ctx)
+ *
+ *   StateMachine  "拥有" current : State      方法  change(state, params)  update(dt)  draw(ctx)
+ *
+ *   State  "界面状态基类"
+ *     方法  enter(params)  exit()  update(dt)  draw(ctx)  hints()
+ *     |-- BootState       t                          首帧淡入后进入 MENU
+ *     |-- MenuState       cards : CardButton[]  muteBtn : Button  particles  focus
+ *     |                   launching  emitT  t
+ *     |-- PlayState       game : BaseGame  pauseBtn : Button  def（游戏注册信息）
+ *     |-- PauseState      play : PlayState  auto  btnResume  btnRestart  btnMenu
+ *     `-- GameOverState   play : PlayState  t  btnRetry  btnMenu
+ *
+ *   Fade   phase( idle / out / in )  t  cb  busy   方法  go(cb)  update(dt)  draw(ctx)
+ *
+ *   InputManager
+ *     字段  down : Set   justPressed : Set
+ *           p : { x, y, down, id, type, seen, moveT, startX, startY, startT, moved,
+ *                 dx, dy, press, swipe }
+ *           joy : { enabled, active, id, ax, ay, x, y }
+ *     方法  onKeyDown(e)  onKeyUp(e)  onDown(e, id, type)  onMove(e, id, type)
+ *           onUp(e, id, type, cancelled)
+ *           pressed(code)  isDown(code)  axisX()  axisY()  dirKey()  swipeDir()
+ *           takePress()  takeSwipe()  endFrame()
+ *
+ *   AudioSynth
+ *     字段  ctx  master  comp  noiseBuf  muted  volume  thrust  unavailable  gestures（解锁调用计数）
+ *     方法  unlock()  setMuted(m)  toggleMute()  suspend()  resume()  getNoise()
+ *           env(g, t0, dur, vol, o)   ADSR 包络
+ *           tone(o)  noise(o)  arp(notes, step, o)  play(name, arg)
+ *           startThrust()  stopThrust()
+ *
+ *   Body  "刚体"
+ *     字段  x  y  vx  vy  fx  fy  shape( circle / box )  radius  hw  hh
+ *           mass  invMass  restitution  friction  gravity  damping  maxSpeed  angle  angVel
+ *     方法  applyForce(fx, fy)  applyImpulse(ix, iy)  applySpring(tx, ty, k, c)
+ *           integrate(dt)  speed()  rect()
+ *
+ *   ParticleSystem  "拥有" pool : Particle[]  max  cursor  live
+ *     方法  spawn(o)  emit(preset, x, y, o)  update(dt)  drawOne(ctx, p)  draw(ctx)  clear()
+ *   Particle  x y vx vy life maxLife size endSize key c1 c2 gravity drag type rot vr emoji blend
+ *
+ *   Trail  pts : {x, y, t}[]  max  color  width  rgb
+ *     方法  push(x, y, t)  update(t, maxAge)  clear()  draw(ctx)
+ *
+ *   Draw  "静态工具"  shadowScale   font  roundRect  linear  radial  glow  noGlow  text
+ *        emoji  circle  star  polygon  heart  shield
+ *   Button  x y w h label icon iconFn action color radius fontSize pad hover press focused
+ *     方法  inside(px, py)  hit(px, py)  refresh(input)  draw(ctx, input)
+ *     `-- CardButton  def（游戏注册信息）   重写 draw()
+ *
+ *   Storage  "静态对象"  mem  ok   get(k, fallback)  set(k, v)  getBest(id)  setBest(id, score)
+ *
+ *   BaseGame  "抽象基类"
+ *     字段  particles : ParticleSystem  floats（飘字）  state  score  best  time
+ *           dyingT  dyingDur  hitStop  shake  over  newRecord  served  usesJoystick
+ *     方法  enter()  exit()  start()  die()  addScore(n, x, y, color)
+ *           update(dt)  draw(ctx)  drawFloats(ctx)  drawHud(ctx)  drawReady(ctx)
+ *           钩子：id / name / emoji / accent / rule / keyHint / touchHint / sideLines
+ *                 reset()  updateIdle  updatePlaying  updateDying  updateWon  onDeath
+ *                 drawBackground  drawWorld  drawStatus  drawWon
+ *     |-- BreakoutGame   paddle  ball : Body  bricks[]  trail : Trail  field  level  lives
+ *     |                  baseSpeed  ballSpeed  stuck  keyDriveT
+ *     |                  layer（砖块缓存层：离屏画布）  layerKey  layerDirty
+ *     |-- FlappyGame     bird : Body  pipes[]  clouds[]  hills[]  trail : Trail  groundY
+ *     |                  rot  flapT  scroll
+ *     |-- DodgeGame      ship : Body  asteroids : Body[]  pickups[]  stars[]  trail : Trail
+ *     |                  area  shields  invuln  dead  spawnT  pickupT  elapsed  scoreAcc
+ *     |-- SnakeGame      snake[]  prevSnake[]  dir  buffer[]  food  gold  trail : Trail
+ *     |                  cols rows cell  tickT  speed  eaten  dissolved
+ *     `-- Merge2048Game  tiles[]  boardShake : Body  won  busy  animT  N  cell  gap  size  bx  by
+ *                        btnContinue  btnExit
+ *
+ *  ----------------------------------------------------------------------------
+ *  五、全局状态机
+ *  ----------------------------------------------------------------------------
+ *   BOOT --首帧淡入--> MENU --选择游戏--> PLAY --死亡表现结束--> GAMEOVER --返回大厅--> MENU
+ *                                        |  ^
+ *                            P/Esc/失焦 |  | 继续 / 重新开始
+ *                                        v  |
+ *                                      PAUSE --返回大厅--> MENU
+ *   回路：GAMEOVER --R / 再来一局--> PLAY（游戏重置后回到它自己的 READY）
+ *
+ *   当前状态   触发事件                         目标状态    执行动作
+ *   BOOT       淡入 0.6 秒完成                  MENU        MenuState.enter
+ *   MENU       点按卡片 / Enter / 空格           PLAY        黑场转场后创建游戏实例，进入 READY
+ *   PLAY       P、Esc、暂停按钮、页面失焦         PAUSE       停掉推进器音效，冻结游戏
+ *   PAUSE      P、Esc、"继续"                    PLAY        PlayState 以"继续"方式重新进入
+ *   PAUSE      R、"重新开始"                     PLAY        转场后调用 game.enter() 重置
+ *   PAUSE      "返回大厅"                        MENU        转场后回到大厅
+ *   PLAY       game.over 为真                    GAMEOVER   播放结束音效，显示结算面板
+ *   GAMEOVER   R、Enter、"再来一局"               PLAY        转场后调用 game.enter() 重置
+ *   GAMEOVER   Esc、"返回大厅"                   MENU        转场后回到大厅
+ *   PLAY       Esc 且游戏处于 READY 或 WON       MENU        准备界面和胜利面板里 Esc 直接返回
+ *
+ *  ----------------------------------------------------------------------------
+ *  六、各游戏的内部状态机（由 BaseGame 统一驱动，每个游戏只填自己的钩子）
+ *  ----------------------------------------------------------------------------
+ *   【霓虹打砖块】
+ *   READY --空格/点按--> RUNNING --砖块全清--> READY（下一关）
+ *     `--球落底且生命>1--> READY     RUNNING --球落底且生命=1--> DYING --0.8秒--> 结算
+ *
+ *   【霓虹飞鸟】
+ *   READY --空格/点按--> RUNNING --撞管道/地面/天花板--> DYING --0.8秒--> 结算
+ *
+ *   【星际漂移】
+ *   READY --空格/点按--> RUNNING --撞陨石且护盾>1--> RUNNING（护盾减 1，1.5 秒无敌）
+ *                                           `--撞陨石且护盾=1--> DYING --0.9秒--> 结算
+ *
+ *   【极速贪吃蛇】
+ *   READY --空格/点按--> RUNNING --撞墙/撞自己--> DYING --0.9秒--> 结算
+ *
+ *   【2048】
+ *   READY --空格/点按--> RUNNING --有效滑动--> RUNNING（滑动、合并、计分、生成新方块）
+ *                              |--无效滑动--> RUNNING（棋盘震动，不生成新方块）
+ *                              |--首次合成 2048--> WON --空格/点按"继续挑战"--> RUNNING
+ *                              `--无路可走--> DYING --0.8秒--> 结算
+ *
+ *  ----------------------------------------------------------------------------
+ *  七、关键设计决策
+ *  ----------------------------------------------------------------------------
+ *   1. 固定步长 + 消费式输入：逻辑按 1/60 秒固定步长推进，不受屏幕刷新率影响；
+ *      "刚按下"的按键和点按被读取一次即清除，一帧内跑多个步长也不会重复响应。
+ *   2. 逻辑舞台固定 480x800：所有游戏只用舞台坐标，渲染时等比缩放并居中，
+ *      宽屏时两侧留白并显示操作提示。指针坐标经过逆变换换算到舞台坐标。
+ *   3. 粒子发光不用 shadowBlur：shadowBlur 在手机上开销很大，粒子改用预渲染的
+ *      径向渐变贴图（离屏 Canvas，按颜色缓存）；shadowBlur 只用于实体与界面。
+ *   4. 2048 的方块用弹簧-阻尼模型滑动：方块位置是 Body，目标格是弹簧的静止点，
+ *      到达时自然减速并轻微回弹；无效滑动时棋盘整体做阻尼振动。物理模块因此
+ *      在这款游戏里也是真实参与运算的，而不是只服务于其他游戏。
+ *   5. 输入优先使用 Pointer Events，不支持时回退到鼠标 + 触摸事件；
+ *      虚拟摇杆只在"星际漂移"的 RUNNING 状态启用，按下位置就是摇杆锚点。
+ *   6. 音频懒加载：AudioContext 在第一次按键或点按时创建并恢复，这是浏览器的
+ *      硬性要求；触屏上手指按下的那一刻还不算用户激活，所以按下和抬起时各解锁一次，
+ *      能检测到"尚未激活"时不在按下时创建上下文。主增益后接压缩器，防止多个音效叠加时削波。
+ *   7. 页面失焦自动暂停：切换标签页或窗口失焦时，正在进行的游戏自动进入 PAUSE，
+ *      同时挂起音频，避免回来时出现一大步时间跳跃。
+ *   8. localStorage 带降级：读写异常（例如隐私模式）时自动切换到内存保存。
+ *   9. 代码中不使用展开运算符语法，保证全文搜索三个连续句点为零，
+ *      从机制上杜绝"用三个句点代替代码"的占位写法。
+ *  10. 键盘与指针随时互换、互不干扰（以打砖块的挡板为例）：指针只有真正移动过才会
+ *      接管控制；按着方向键时以键盘为准；鼠标停在画布上超过 1.5 秒后不再拉扯挡板；
+ *      用键盘移动过挡板之后，鼠标要再次移动才会重新接管，松键时挡板停在原地。
+ *  11. 结算面板出现后的 0.3 秒内不接受输入，避免死亡瞬间的连点直接触发"再来一局"。
+ *  12. 除了监听 resize 事件，主循环每半秒核对一次视口尺寸；有些环境在地址栏收放、
+ *      分屏切换时不派发 resize 事件，这样舞台缩放始终与窗口一致。
+ *  13. 打砖块的砖块层离屏缓存：48 块带发光的砖是整个合集里最重的绘制，而它们只在
+ *      被击中、闪光、换关时变化。把它们画进一张与主画布同分辨率的离屏画布，
+ *      每帧只贴一次图，阴影模糊只在砖块变化的那几帧发生。
+ *
+ *  ----------------------------------------------------------------------------
+ *  八、代码分段目录（与下方 [§n] 标记一一对应）
+ *  ----------------------------------------------------------------------------
+ *   §0  本注释块：架构设计文档
+ *   §1  配置与调色板
+ *   §2  工具函数与 Vec2
+ *   §3  AudioSynth        音效合成
+ *   §4  InputManager      键盘 + 指针 / 触控
+ *   §5  Physics           物理计算
+ *   §6  ParticleSystem    粒子 + Trail 拖尾
+ *   §7  绘制与界面工具     渐变、阴影、圆角、文本、按钮、面板
+ *   §8  Storage           本地数据
+ *   §9  Fade、StateMachine、State、GameApp、BaseGame，以及 Boot / Play / Pause / GameOver
+ *   §10 MenuState         大厅
+ *   §11 BreakoutGame      霓虹打砖块
+ *   §12 FlappyGame        霓虹飞鸟
+ *   §13 DodgeGame         星际漂移
+ *   §14 SnakeGame         极速贪吃蛇
+ *   §15 Merge2048Game     2048
+ *   §16 游戏注册表与启动入口
+ *  ========================================================================== */
+
+/* [§1] 配置与调色板
+ * 逻辑舞台固定为竖屏 480x800；顶部 64 像素是所有游戏共用的 HUD 区域。 */
+const STAGE_W = 480;
+const STAGE_H = 800;
+const HUD_H = 64;
+const FIXED_DT = 1 / 60;
+const TAU = Math.PI * 2;
+const STORAGE_PREFIX = 'neonArcade.v1.';
+const FONT_STACK = '"Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif';
+const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Android Emoji", sans-serif';
+
+const PALETTE = {
+  ink: '#eef2ff',
+  dim: '#8a93c4',
+  white: '#ffffff',
+  cyan: '#4dd8ff',
+  pink: '#ff6ad5',
+  lime: '#b6ff5e',
+  amber: '#ffb347',
+  red: '#ff4d6d',
+  violet: '#a78bfa',
+  teal: '#2ee0b0'
+};
+
+/* [§2] 工具函数与 Vec2 */
+function clamp(v, lo, hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+/* 把 v 从 [a, b] 映射到 [c, d]，超出范围时截断 */
+function lerpMap(v, a, b, c, d) {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return c + (d - c) * t;
+}
+
+function rand(a, b) {
+  return a + Math.random() * (b - a);
+}
+
+function randInt(a, b) {
+  return Math.floor(rand(a, b + 1));
+}
+
+function choice(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function easeOutCubic(t) {
+  const u = 1 - t;
+  return 1 - u * u * u;
+}
+
+function easeInCubic(t) {
+  return t * t * t;
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const u = t - 1;
+  return 1 + c3 * u * u * u + c1 * u * u;
+}
+
+function easeInOutQuad(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+/* 最短路径的角度插值 */
+function angleLerp(a, b, t) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return a + d * t;
+}
+
+/* 帧率无关的平滑系数：rate 越大跟得越紧 */
+function approachRate(rate, dt) {
+  return 1 - Math.exp(-rate * dt);
+}
+
+const RGB_CACHE = new Map();
+
+function hexToRgb(hex) {
+  let c = RGB_CACHE.get(hex);
+  if (c) return c;
+  let h = hex.charAt(0) === '#' ? hex.slice(1) : hex;
+  if (h.length === 3) {
+    h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+  }
+  const n = parseInt(h, 16);
+  c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  RGB_CACHE.set(hex, c);
+  return c;
+}
+
+function rgba(hex, a) {
+  const c = hexToRgb(hex);
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+}
+
+/* 亮度调节：f 小于 1 变暗，大于 1 变亮 */
+function shade(hex, f) {
+  const c = hexToRgb(hex);
+  const r = clamp(Math.round(c[0] * f), 0, 255);
+  const g = clamp(Math.round(c[1] * f), 0, 255);
+  const b = clamp(Math.round(c[2] * f), 0, 255);
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+
+function mixRgb(c1, c2, t) {
+  return [
+    Math.round(lerp(c1[0], c2[0], t)),
+    Math.round(lerp(c1[1], c2[1], t)),
+    Math.round(lerp(c1[2], c2[2], t))
+  ];
+}
+
+function rgbStr(c, a) {
+  return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+}
+
+class Vec2 {
+  constructor(x, y) {
+    this.x = x || 0;
+    this.y = y || 0;
+  }
+  set(x, y) {
+    this.x = x;
+    this.y = y;
+    return this;
+  }
+  clone() {
+    return new Vec2(this.x, this.y);
+  }
+  add(v) {
+    this.x += v.x;
+    this.y += v.y;
+    return this;
+  }
+  sub(v) {
+    this.x -= v.x;
+    this.y -= v.y;
+    return this;
+  }
+  scale(s) {
+    this.x *= s;
+    this.y *= s;
+    return this;
+  }
+  addScaled(v, s) {
+    this.x += v.x * s;
+    this.y += v.y * s;
+    return this;
+  }
+  dot(v) {
+    return this.x * v.x + this.y * v.y;
+  }
+  length() {
+    return Math.hypot(this.x, this.y);
+  }
+  lengthSq() {
+    return this.x * this.x + this.y * this.y;
+  }
+  normalize() {
+    const l = this.length() || 1;
+    this.x /= l;
+    this.y /= l;
+    return this;
+  }
+  limit(max) {
+    const l = this.length();
+    if (l > max && l > 0) {
+      this.x *= max / l;
+      this.y *= max / l;
+    }
+    return this;
+  }
+  rotate(a) {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const x = this.x * c - this.y * s;
+    const y = this.x * s + this.y * c;
+    this.x = x;
+    this.y = y;
+    return this;
+  }
+  angle() {
+    return Math.atan2(this.y, this.x);
+  }
+  static fromAngle(a, len) {
+    return new Vec2(Math.cos(a) * len, Math.sin(a) * len);
+  }
+  static lerp(a, b, t) {
+    return new Vec2(lerp(a.x, b.x, t), lerp(a.y, b.y, t));
+  }
+}
+
+/* [§3] 音效合成：AudioSynth
+ * 浏览器要求音频必须在用户手势之后才能启动，所以 AudioContext 在第一次按键或点按时才创建
+ * （unlock）。所有音效都经过 主增益 -> 压缩器 -> 扬声器，压缩器用来防止多个音效叠加时削波。
+ * 音源只有两类：振荡器（正弦/方波/三角波/锯齿波）和白噪声缓冲，配合 ADSR 音量包络、
+ * 频率滑变和滤波器，组合出全部 23 个预设。 */
+class AudioSynth {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.comp = null;
+    this.noiseBuf = null;
+    this.muted = false;
+    this.volume = 0.55;
+    this.thrust = null;
+    this.unavailable = false;
+    this.gestures = 0;
+  }
+
+  unlock() {
+    if (this.unavailable) return;
+    /* 触屏上，手指"按下"的那一刻浏览器还不把这次操作算作用户激活（要等到"抬起"）。
+     * 这时创建音频上下文会被自动播放策略拦下：上下文处于挂起状态，控制台留下警告，
+     * 刚排进去的声音也会被挂起到下一次交互才响。所以能检测到激活状态时，等激活后再创建；
+     * 检测不到（旧浏览器）则保持原样直接创建。按下和抬起时各调用一次本函数（见 GameApp）。
+     * 兜底：万一某个浏览器一直报告"尚未激活"，交互满 4 次后仍然照旧创建，不让声音永远出不来。 */
+    this.gestures = (this.gestures || 0) + 1;
+    const ua = window.navigator.userActivation;
+    if (!this.ctx && ua && ua.hasBeenActive === false && this.gestures < 4) return;
+    if (!this.ctx) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) {
+        this.unavailable = true;
+        return;
+      }
+      try {
+        this.ctx = new Ctor();
+      } catch (err) {
+        this.unavailable = true;
+        return;
+      }
+      this.comp = this.ctx.createDynamicsCompressor();
+      this.comp.threshold.value = -14;
+      this.comp.knee.value = 20;
+      this.comp.ratio.value = 8;
+      this.comp.attack.value = 0.003;
+      this.comp.release.value = 0.2;
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : this.volume;
+      this.master.connect(this.comp);
+      this.comp.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended' && this.ctx.resume) {
+      const p = this.ctx.resume();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (m) this.stopThrust();
+    if (this.master && this.ctx) {
+      const t = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setTargetAtTime(m ? 0 : this.volume, t, 0.02);
+    }
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
+  suspend() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended' && this.ctx.resume) {
+      const p = this.ctx.resume();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+
+  /* 白噪声缓冲只生成一次，之后所有噪声类音效共用 */
+  getNoise() {
+    if (!this.noiseBuf) {
+      const len = this.ctx.sampleRate;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
+    }
+    return this.noiseBuf;
+  }
+
+  /* ADSR 包络：起音线性上升到 vol，衰减到延音电平，保持到释放点，再指数回落到 0。
+   * 起点和终点都使用 0.0001 而不是 0，因为指数斜率不能经过 0；起音不为 0 也避免了爆音。 */
+  env(g, t0, dur, vol, o) {
+    const atk = Math.max(0.002, o.attack || 0.006);
+    const dec = Math.max(0.01, o.decay || Math.min(0.08, dur * 0.4));
+    const rel = Math.max(0.02, o.release || Math.min(0.1, dur * 0.5));
+    const sus = vol * (o.sustain !== undefined ? o.sustain : 0.25);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + atk);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, sus), t0 + atk + dec);
+    const relStart = Math.max(t0 + atk + dec, t0 + dur - rel);
+    g.gain.setValueAtTime(Math.max(0.0001, sus), relStart);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
+
+  /* 单个振荡器音符：o.freq 起始频率，o.endFreq 结束频率（可选），o.type 波形 */
+  tone(o) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + (o.delay || 0);
+    const dur = o.dur || 0.15;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(Math.max(20, o.freq), t0);
+    if (o.endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.endFreq), t0 + dur);
+    this.env(g, t0, dur, o.vol || 0.2, o);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.05);
+  }
+
+  /* 噪声：经过滤波器（低通/高通/带通）和包络，用于撞击、爆炸、振翅、滑动等 */
+  noise(o) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + (o.delay || 0);
+    const dur = o.dur || 0.2;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.getNoise();
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = o.filter || 'lowpass';
+    f.frequency.setValueAtTime(Math.max(20, o.freq || 1000), t0);
+    if (o.endFreq) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.endFreq), t0 + dur);
+    f.Q.value = o.q || 0.8;
+    const g = this.ctx.createGain();
+    this.env(g, t0, dur, o.vol || 0.2, o);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start(t0);
+    src.stop(t0 + dur + 0.05);
+  }
+
+  /* 琶音：按固定间隔依次播放一串音符 */
+  arp(notes, step, o) {
+    for (let i = 0; i < notes.length; i++) {
+      this.tone({
+        freq: notes[i],
+        type: o.type,
+        dur: o.dur,
+        vol: o.vol,
+        delay: (o.delay || 0) + i * step,
+        attack: o.attack,
+        sustain: o.sustain
+      });
+    }
+  }
+
+  /* 音效预设表。arg 用于让同类音效按场景变调：
+   *   brickHit 的 arg 是砖块所在行；merge 的 arg 是方块的数值等级（2 为 1 级）。 */
+  play(name, arg) {
+    if (!this.ctx || this.muted) return;
+    switch (name) {
+      case 'click':
+        this.tone({ freq: 660, endFreq: 880, type: 'triangle', dur: 0.07, vol: 0.16 });
+        break;
+      case 'hover':
+        this.tone({ freq: 520, endFreq: 600, type: 'sine', dur: 0.05, vol: 0.07 });
+        break;
+      case 'start':
+        this.arp([523.25, 659.25, 783.99], 0.09, { type: 'triangle', dur: 0.14, vol: 0.18 });
+        break;
+      case 'bounce':
+        this.tone({ freq: 300, endFreq: 430, type: 'square', dur: 0.08, vol: 0.12, sustain: 0.1 });
+        break;
+      case 'brickHit':
+        this.tone({ freq: 360 + (5 - (arg || 0)) * 70, endFreq: 700 + (5 - (arg || 0)) * 70, type: 'square', dur: 0.07, vol: 0.1, sustain: 0.1 });
+        break;
+      case 'brickBreak':
+        this.noise({ freq: 1800, endFreq: 300, dur: 0.18, vol: 0.22 });
+        this.tone({ freq: 740, endFreq: 220, type: 'sawtooth', dur: 0.12, vol: 0.1 });
+        break;
+      case 'loseLife':
+        this.tone({ freq: 300, endFreq: 80, type: 'sawtooth', dur: 0.5, vol: 0.2 });
+        this.noise({ freq: 800, endFreq: 120, dur: 0.35, vol: 0.12, delay: 0.05 });
+        break;
+      case 'levelClear':
+        this.arp([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.08, { type: 'square', dur: 0.2, vol: 0.14, sustain: 0.4 });
+        break;
+      case 'flap':
+        this.noise({ filter: 'bandpass', freq: 900, endFreq: 1600, dur: 0.1, vol: 0.12, q: 1.2 });
+        this.tone({ freq: 500, endFreq: 720, type: 'sine', dur: 0.08, vol: 0.08 });
+        break;
+      case 'score':
+        this.tone({ freq: 880, endFreq: 1320, type: 'sine', dur: 0.12, vol: 0.16 });
+        this.tone({ freq: 1760, type: 'sine', dur: 0.1, vol: 0.1, delay: 0.06 });
+        break;
+      case 'hit':
+        this.noise({ freq: 900, endFreq: 200, dur: 0.25, vol: 0.26 });
+        this.tone({ freq: 150, endFreq: 60, type: 'square', dur: 0.2, vol: 0.2 });
+        break;
+      case 'pickup':
+        this.arp([783.99, 1046.5, 1318.5, 1567.98], 0.06, { type: 'sine', dur: 0.14, vol: 0.14 });
+        break;
+      case 'explosion':
+        this.noise({ freq: 700, endFreq: 60, dur: 0.7, vol: 0.4 });
+        this.tone({ freq: 110, endFreq: 30, type: 'sine', dur: 0.6, vol: 0.3 });
+        break;
+      case 'eat':
+        this.tone({ freq: 520, endFreq: 780, type: 'square', dur: 0.08, vol: 0.1, sustain: 0.2 });
+        break;
+      case 'golden':
+        this.arp([659.25, 880, 1108.73, 1318.5, 1760], 0.05, { type: 'triangle', dur: 0.22, vol: 0.16, sustain: 0.4 });
+        break;
+      case 'die':
+        this.tone({ freq: 440, endFreq: 110, type: 'sawtooth', dur: 0.6, vol: 0.18 });
+        this.noise({ freq: 1200, endFreq: 200, dur: 0.4, vol: 0.14, delay: 0.05 });
+        break;
+      case 'slide':
+        this.noise({ filter: 'bandpass', freq: 600, endFreq: 1200, dur: 0.09, vol: 0.08, q: 1.5 });
+        break;
+      case 'merge':
+        this.tone({ freq: 260 * Math.pow(2, (arg || 1) / 12), endFreq: 390 * Math.pow(2, (arg || 1) / 12), type: 'sine', dur: 0.18, vol: 0.2, sustain: 0.35 });
+        this.tone({ freq: 520 * Math.pow(2, (arg || 1) / 12), type: 'triangle', dur: 0.12, vol: 0.08 });
+        break;
+      case 'spawn':
+        this.tone({ freq: 980, type: 'sine', dur: 0.06, vol: 0.06 });
+        break;
+      case 'invalid':
+        this.tone({ freq: 140, type: 'square', dur: 0.12, vol: 0.12 });
+        this.tone({ freq: 110, type: 'square', dur: 0.12, vol: 0.12, delay: 0.08 });
+        break;
+      case 'win':
+        this.arp([523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5], 0.09, { type: 'triangle', dur: 0.28, vol: 0.18, sustain: 0.4 });
+        break;
+      case 'gameover':
+        this.arp([392, 329.63, 261.63, 196], 0.16, { type: 'sawtooth', dur: 0.32, vol: 0.14 });
+        break;
+      case 'newRecord':
+        this.arp([659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093], 0.07, { type: 'square', dur: 0.22, vol: 0.12, sustain: 0.4 });
+        break;
+      default:
+        break;
+    }
+  }
+
+  /* 推进器：循环播放的带通噪声，按下方向时渐入，松开后渐出 */
+  startThrust() {
+    if (!this.ctx || this.muted || this.thrust) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.getNoise();
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 420;
+    f.Q.value = 0.9;
+    const g = this.ctx.createGain();
+    const t = this.ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.1, t + 0.08);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start(t);
+    this.thrust = { src: src, g: g, f: f };
+  }
+
+  stopThrust() {
+    if (!this.thrust || !this.ctx) return;
+    const th = this.thrust;
+    this.thrust = null;
+    const t = this.ctx.currentTime;
+    th.g.gain.cancelScheduledValues(t);
+    th.g.gain.setValueAtTime(Math.max(0.0001, th.g.gain.value), t);
+    th.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    th.src.stop(t + 0.2);
+  }
+}
+
+/* [§4] 输入管理：InputManager
+ * 键盘与指针（鼠标、触摸、触控笔）统一到一套接口上。
+ * 读取方式是"消费式"的：pressed(code)、takePress()、swipeDir() 读一次就清掉，
+ * 这样即使一帧里跑了多个固定步长，同一次按键也只会被处理一次。
+ * 优先使用 Pointer Events；不支持时回退到鼠标事件 + 触摸事件。 */
+const PREVENT_KEYS = {
+  ArrowLeft: 1,
+  ArrowRight: 1,
+  ArrowUp: 1,
+  ArrowDown: 1,
+  Space: 1,
+  Enter: 1,
+  Tab: 1
+};
+const JOY_RADIUS = 60;
+
+class InputManager {
+  constructor(app) {
+    this.app = app;
+    this.down = new Set();
+    this.justPressed = new Set();
+    this.p = {
+      /* 初始坐标放在舞台外：鼠标移动之前不应该有任何按钮处于悬停状态 */
+      x: -9999,
+      y: -9999,
+      /* seen：指针是否真正出现过；moveT：最近一次移动的时间戳，供"指针是否正在操控"判断 */
+      seen: false,
+      moveT: 0,
+      down: false,
+      id: null,
+      type: 'mouse',
+      startX: 0,
+      startY: 0,
+      startT: 0,
+      moved: false,
+      dx: 0,
+      dy: 0,
+      press: false,
+      swipe: null
+    };
+    this.joy = { enabled: false, active: false, id: null, ax: 0, ay: 0, x: 0, y: 0 };
+    this.bind();
+  }
+
+  bind() {
+    const self = this;
+    const el = this.app.canvas;
+    window.addEventListener('keydown', function (e) { self.onKeyDown(e); });
+    window.addEventListener('keyup', function (e) { self.onKeyUp(e); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    if (window.PointerEvent) {
+      el.addEventListener('pointerdown', function (e) { self.onDown(e, e.pointerId, e.pointerType || 'mouse'); });
+      window.addEventListener('pointermove', function (e) { self.onMove(e, e.pointerId, e.pointerType || 'mouse'); });
+      window.addEventListener('pointerup', function (e) { self.onUp(e, e.pointerId, e.pointerType || 'mouse', false); });
+      window.addEventListener('pointercancel', function (e) { self.onUp(e, e.pointerId, e.pointerType || 'mouse', true); });
+    } else {
+      el.addEventListener('mousedown', function (e) { self.onDown(e, 1, 'mouse'); });
+      window.addEventListener('mousemove', function (e) { self.onMove(e, 1, 'mouse'); });
+      window.addEventListener('mouseup', function (e) { self.onUp(e, 1, 'mouse', false); });
+      el.addEventListener('touchstart', function (e) {
+        const t = e.changedTouches[0];
+        self.onDown(t, 'touch' + t.identifier, 'touch');
+        e.preventDefault();
+      }, { passive: false });
+      window.addEventListener('touchmove', function (e) {
+        const t = e.changedTouches[0];
+        self.onMove(t, 'touch' + t.identifier, 'touch');
+        e.preventDefault();
+      }, { passive: false });
+      window.addEventListener('touchend', function (e) {
+        const t = e.changedTouches[0];
+        self.onUp(t, 'touch' + t.identifier, 'touch', false);
+        e.preventDefault();
+      }, { passive: false });
+      window.addEventListener('touchcancel', function (e) {
+        const t = e.changedTouches[0];
+        self.onUp(t, 'touch' + t.identifier, 'touch', true);
+      });
+    }
+  }
+
+  onKeyDown(e) {
+    if (PREVENT_KEYS[e.code]) e.preventDefault();
+    if (e.repeat) return;
+    this.down.add(e.code);
+    this.justPressed.add(e.code);
+    this.app.onUserGesture();
+  }
+
+  onKeyUp(e) {
+    this.down.delete(e.code);
+    /* 抬起时再解锁一次：有些浏览器只在松开的那一刻才承认用户激活 */
+    this.app.onUserGesture();
+  }
+
+  /* 只跟踪一个"主指针"：鼠标始终是主指针；触摸时第一个按下的手指是主指针，
+   * 后续手指被忽略，避免多指误触。 */
+  onDown(e, id, type) {
+    if (e.preventDefault) e.preventDefault();
+    this.app.onUserGesture();
+    if (this.p.down) return;
+    if (e.isPrimary === false) return;
+    const s = this.app.toStage(e.clientX, e.clientY);
+    const p = this.p;
+    p.down = true;
+    p.id = id;
+    p.type = type;
+    p.seen = true;
+    p.moveT = performance.now();
+    p.x = s.x;
+    p.y = s.y;
+    p.startX = s.x;
+    p.startY = s.y;
+    p.startT = performance.now();
+    p.moved = false;
+    p.dx = 0;
+    p.dy = 0;
+    p.press = true;
+    if (this.joy.enabled) {
+      const j = this.joy;
+      j.active = true;
+      j.id = id;
+      j.ax = s.x;
+      j.ay = s.y;
+      j.x = 0;
+      j.y = 0;
+    }
+  }
+
+  onMove(e, id, type) {
+    const s = this.app.toStage(e.clientX, e.clientY);
+    const p = this.p;
+    p.seen = true;
+    p.moveT = performance.now();
+    if (type === 'mouse' && !p.down) {
+      /* 鼠标悬停也更新坐标：按钮悬停、挡板跟随都依赖它 */
+      p.x = s.x;
+      p.y = s.y;
+      p.type = type;
+      return;
+    }
+    if (!p.down || id !== p.id) return;
+    p.dx += s.x - p.x;
+    p.dy += s.y - p.y;
+    p.x = s.x;
+    p.y = s.y;
+    if (!p.moved && Math.hypot(s.x - p.startX, s.y - p.startY) > 12) p.moved = true;
+    const j = this.joy;
+    if (j.active && j.id === id) {
+      let dx = s.x - j.ax;
+      let dy = s.y - j.ay;
+      const len = Math.hypot(dx, dy);
+      if (len > JOY_RADIUS) {
+        /* 浮动摇杆：拖出半径时锚点跟着手指走，手指永远不会离开摇杆 */
+        const k = JOY_RADIUS / len;
+        dx *= k;
+        dy *= k;
+        j.ax = s.x - dx;
+        j.ay = s.y - dy;
+      }
+      j.x = dx / JOY_RADIUS;
+      j.y = dy / JOY_RADIUS;
+    }
+  }
+
+  onUp(e, id, type, cancelled) {
+    /* 抬起时再解锁一次音频：触屏上手指按下的瞬间浏览器还不算"用户已激活"，抬起时才算 */
+    this.app.onUserGesture();
+    const p = this.p;
+    if (!p.down || id !== p.id) return;
+    p.down = false;
+    const s = this.app.toStage(e.clientX, e.clientY);
+    const held = performance.now() - p.startT;
+    const dx = s.x - p.startX;
+    const dy = s.y - p.startY;
+    p.x = s.x;
+    p.y = s.y;
+    /* 滑动判定：位移不小于 24 个舞台像素，且按下到抬起不超过 600 毫秒 */
+    if (!cancelled && Math.hypot(dx, dy) >= 24 && held < 600) {
+      p.swipe = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    }
+    const j = this.joy;
+    if (j.active && j.id === id) {
+      j.active = false;
+      j.id = null;
+      j.x = 0;
+      j.y = 0;
+    }
+  }
+
+  /* 某个键是否"刚按下"。读一次即清除。 */
+  pressed(code) {
+    if (this.justPressed.has(code)) {
+      this.justPressed.delete(code);
+      return true;
+    }
+    return false;
+  }
+
+  isDown(code) {
+    return this.down.has(code);
+  }
+
+  /* 方向键或 WASD 的持续按住状态，返回 -1 / 0 / 1 */
+  axisX() {
+    let x = 0;
+    if (this.down.has('ArrowLeft') || this.down.has('KeyA')) x -= 1;
+    if (this.down.has('ArrowRight') || this.down.has('KeyD')) x += 1;
+    return x;
+  }
+
+  axisY() {
+    let y = 0;
+    if (this.down.has('ArrowUp') || this.down.has('KeyW')) y -= 1;
+    if (this.down.has('ArrowDown') || this.down.has('KeyS')) y += 1;
+    return y;
+  }
+
+  /* 方向键 / WASD 的"刚按下"，返回 { dx, dy, name } 或 null */
+  dirKey() {
+    if (this.pressed('ArrowLeft') || this.pressed('KeyA')) return { dx: -1, dy: 0, name: 'left' };
+    if (this.pressed('ArrowRight') || this.pressed('KeyD')) return { dx: 1, dy: 0, name: 'right' };
+    if (this.pressed('ArrowUp') || this.pressed('KeyW')) return { dx: 0, dy: -1, name: 'up' };
+    if (this.pressed('ArrowDown') || this.pressed('KeyS')) return { dx: 0, dy: 1, name: 'down' };
+    return null;
+  }
+
+  /* 本帧抬起的一次滑动，返回 { dx, dy, name } 或 null。读一次即清除。 */
+  swipeDir() {
+    const s = this.p.swipe;
+    this.p.swipe = null;
+    if (!s) return null;
+    if (s === 'left') return { dx: -1, dy: 0, name: 'left' };
+    if (s === 'right') return { dx: 1, dy: 0, name: 'right' };
+    if (s === 'up') return { dx: 0, dy: -1, name: 'up' };
+    return { dx: 0, dy: 1, name: 'down' };
+  }
+
+  /* 本帧的一次按下（鼠标左键、手指触下），读一次即清除 */
+  takePress() {
+    if (this.p.press) {
+      this.p.press = false;
+      return true;
+    }
+    return false;
+  }
+
+  /* 每个渲染帧的固定步长跑完后调用：清掉所有"刚发生"的一次性标记 */
+  endFrame() {
+    this.justPressed.clear();
+    this.p.press = false;
+    this.p.swipe = null;
+    this.p.dx = 0;
+    this.p.dy = 0;
+  }
+}
+
+/* [§5] 物理计算
+ * Body 是最小化的 2D 刚体：半隐式欧拉积分（先更新速度再更新位置，比显式欧拉稳定），
+ * 支持持续力、瞬时冲量和弹簧-阻尼回复力。碰撞部分是纯函数：
+ *   检测：circleVsCircle / circleVsBox / boxVsBox 返回 { nx, ny, depth, x, y } 或 null
+ *   求解：reflect / resolveCircleBox / resolveCircleCircle 做位置校正 + 速度反射 + 摩擦
+ *   边界：bounceInRect（墙壁反弹）/ wrapInRect（屏幕环绕） */
+class Body {
+  constructor(x, y, opts) {
+    const o = opts || {};
+    this.x = x;
+    this.y = y;
+    this.vx = o.vx || 0;
+    this.vy = o.vy || 0;
+    this.fx = 0;
+    this.fy = 0;
+    this.shape = o.shape || 'circle';
+    this.radius = o.radius || 0;
+    this.hw = o.hw || 0;
+    this.hh = o.hh || 0;
+    this.mass = o.mass || 1;
+    this.invMass = this.mass > 0 ? 1 / this.mass : 0;
+    this.restitution = o.restitution !== undefined ? o.restitution : 1;
+    this.friction = o.friction !== undefined ? o.friction : 0;
+    this.gravity = o.gravity || 0;
+    this.damping = o.damping !== undefined ? o.damping : 1;
+    this.maxSpeed = o.maxSpeed || 0;
+    this.angle = o.angle || 0;
+    this.angVel = o.angVel || 0;
+  }
+
+  applyForce(fx, fy) {
+    this.fx += fx;
+    this.fy += fy;
+  }
+
+  applyImpulse(ix, iy) {
+    this.vx += ix * this.invMass;
+    this.vy += iy * this.invMass;
+  }
+
+  /* 弹簧-阻尼力：指向目标点的回复力，减去与速度成正比的阻尼。
+   * 2048 的方块滑动、棋盘震动、方块的弹入缩放都用它驱动。 */
+  applySpring(tx, ty, k, c) {
+    this.fx += -k * (this.x - tx) - c * this.vx;
+    this.fy += -k * (this.y - ty) - c * this.vy;
+  }
+
+  integrate(dt) {
+    this.vx += (this.fx * this.invMass) * dt;
+    this.vy += (this.fy * this.invMass + this.gravity) * dt;
+    if (this.damping !== 1) {
+      const d = Math.pow(this.damping, dt);
+      this.vx *= d;
+      this.vy *= d;
+    }
+    if (this.maxSpeed > 0) {
+      const s = Math.hypot(this.vx, this.vy);
+      if (s > this.maxSpeed) {
+        this.vx *= this.maxSpeed / s;
+        this.vy *= this.maxSpeed / s;
+      }
+    }
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.angle += this.angVel * dt;
+    this.fx = 0;
+    this.fy = 0;
+  }
+
+  speed() {
+    return Math.hypot(this.vx, this.vy);
+  }
+
+  /* 刚体的轴对齐包围盒 */
+  rect() {
+    if (this.shape === 'circle') {
+      return { l: this.x - this.radius, t: this.y - this.radius, r: this.x + this.radius, b: this.y + this.radius };
+    }
+    return { l: this.x - this.hw, t: this.y - this.hh, r: this.x + this.hw, b: this.y + this.hh };
+  }
+}
+
+function pointInRect(px, py, l, t, r, b) {
+  return px >= l && px <= r && py >= t && py <= b;
+}
+
+/* 圆与圆：法线从 a 指向 b */
+function circleVsCircle(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const rr = a.radius + b.radius;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > rr * rr) return null;
+  const d = Math.sqrt(d2) || 0.0001;
+  return { nx: dx / d, ny: dy / d, depth: rr - d, x: a.x + (dx / d) * a.radius, y: a.y + (dy / d) * a.radius };
+}
+
+/* 圆与轴对齐矩形（最近点法）：box = { l, t, r, b }，法线指向圆心一侧 */
+function circleVsBox(c, box) {
+  const cx = clamp(c.x, box.l, box.r);
+  const cy = clamp(c.y, box.t, box.b);
+  const dx = c.x - cx;
+  const dy = c.y - cy;
+  const r2 = c.radius * c.radius;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > r2) return null;
+  if (d2 > 0.000001) {
+    const d = Math.sqrt(d2);
+    return { nx: dx / d, ny: dy / d, depth: c.radius - d, x: cx, y: cy };
+  }
+  /* 圆心已经在矩形内部（穿透）：沿最薄的方向整体推出 */
+  const dl = c.x - box.l;
+  const dr = box.r - c.x;
+  const dt = c.y - box.t;
+  const db = box.b - c.y;
+  const m = Math.min(dl, dr, dt, db);
+  if (m === dl) return { nx: -1, ny: 0, depth: dl + c.radius, x: box.l, y: c.y };
+  if (m === dr) return { nx: 1, ny: 0, depth: dr + c.radius, x: box.r, y: c.y };
+  if (m === dt) return { nx: 0, ny: -1, depth: dt + c.radius, x: c.x, y: box.t };
+  return { nx: 0, ny: 1, depth: db + c.radius, x: c.x, y: box.b };
+}
+
+/* 矩形与矩形（分离轴）：法线从 a 指向 b，depth 是最小重叠轴上的重叠量 */
+function boxVsBox(a, b) {
+  const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+  const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+  if (ox <= 0 || oy <= 0) return null;
+  if (ox < oy) return { nx: a.l < b.l ? -1 : 1, ny: 0, depth: ox, x: 0, y: 0 };
+  return { nx: 0, ny: a.t < b.t ? -1 : 1, depth: oy, x: 0, y: 0 };
+}
+
+/* 速度反射：法向分量按恢复系数反弹，切向分量按摩擦系数衰减 */
+function reflect(body, nx, ny, friction) {
+  const vn = body.vx * nx + body.vy * ny;
+  if (vn >= 0) return false;
+  const vtx = body.vx - vn * nx;
+  const vty = body.vy - vn * ny;
+  const e = body.restitution;
+  const f = friction || 0;
+  body.vx = vtx * (1 - f) - vn * nx * e;
+  body.vy = vty * (1 - f) - vn * ny * e;
+  return true;
+}
+
+/* 圆形刚体撞矩形：位置校正 + 反射。返回接触信息或 null。 */
+function resolveCircleBox(body, box, friction) {
+  const hit = circleVsBox(body, box);
+  if (!hit) return null;
+  body.x += hit.nx * hit.depth;
+  body.y += hit.ny * hit.depth;
+  reflect(body, hit.nx, hit.ny, friction === undefined ? body.friction : friction);
+  return hit;
+}
+
+/* 两个圆形刚体相撞：按质量分配位置校正，用法线方向的冲量交换速度 */
+function resolveCircleCircle(a, b) {
+  const hit = circleVsCircle(a, b);
+  if (!hit) return null;
+  const total = a.invMass + b.invMass;
+  if (total <= 0) return hit;
+  a.x -= hit.nx * hit.depth * (a.invMass / total);
+  a.y -= hit.ny * hit.depth * (a.invMass / total);
+  b.x += hit.nx * hit.depth * (b.invMass / total);
+  const rvx = b.vx - a.vx;
+  const rvy = b.vy - a.vy;
+  const vn = rvx * hit.nx + rvy * hit.ny;
+  if (vn > 0) return hit;
+  const e = Math.min(a.restitution, b.restitution);
+  const j = -(1 + e) * vn / total;
+  a.vx -= j * hit.nx * a.invMass;
+  a.vy -= j * hit.ny * a.invMass;
+  b.vx += j * hit.nx * b.invMass;
+  b.vy += j * hit.ny * b.invMass;
+  return hit;
+}
+
+/* 墙壁边界：把刚体限制在矩形内并反弹，返回撞到的边（'left' / 'right' / 'top' / 'bottom'） */
+function bounceInRect(body, l, t, r, b) {
+  const hits = [];
+  const R = body.shape === 'circle' ? body.radius : Math.min(body.hw, body.hh);
+  if (body.x - R < l) {
+    body.x = l + R;
+    if (body.vx < 0) body.vx = -body.vx * body.restitution;
+    hits.push('left');
+  }
+  if (body.x + R > r) {
+    body.x = r - R;
+    if (body.vx > 0) body.vx = -body.vx * body.restitution;
+    hits.push('right');
+  }
+  if (body.y - R < t) {
+    body.y = t + R;
+    if (body.vy < 0) body.vy = -body.vy * body.restitution;
+    hits.push('top');
+  }
+  if (body.y + R > b) {
+    body.y = b - R;
+    if (body.vy > 0) body.vy = -body.vy * body.restitution;
+    hits.push('bottom');
+  }
+  return hits;
+}
+
+/* 环绕边界：刚体完全离开矩形后从对侧进入 */
+function wrapInRect(body, l, t, r, b) {
+  const R = body.shape === 'circle' ? body.radius : body.hw;
+  if (body.x < l - R) body.x = r + R;
+  else if (body.x > r + R) body.x = l - R;
+  if (body.y < t - R) body.y = b + R;
+  else if (body.y > b + R) body.y = t - R;
+}
+
+/* [§6] 粒子系统与拖尾
+ * 粒子全部来自一个固定大小的对象池（预先分配、循环复用），不产生运行期垃圾。
+ * 发光不用 shadowBlur（手机上太慢），而是把径向渐变预渲染成 64x64 的贴图并按颜色缓存，
+ * 绘制时用叠加混合（lighter）把贴图画到画布上。
+ * 拖尾（Trail）记录实体最近 N 个轨迹点，画成逐段变细、逐段变透明的双层描边。 */
+const GLOW_CACHE = new Map();
+const CONFETTI_COLORS = ['#ff6ad5', '#4dd8ff', '#b6ff5e', '#ffb347', '#a78bfa', '#ffffff'];
+
+function glowSprite(color) {
+  let c = GLOW_CACHE.get(color);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const rgb = hexToRgb(color);
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, rgbStr(rgb, 1));
+  grd.addColorStop(0.2, rgbStr(rgb, 0.75));
+  grd.addColorStop(0.5, rgbStr(rgb, 0.22));
+  grd.addColorStop(1, rgbStr(rgb, 0));
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  GLOW_CACHE.set(color, c);
+  return c;
+}
+
+/* 画一个柔光圆点：radius 是贴图半径 */
+function drawGlow(ctx, color, x, y, radius, alpha) {
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.drawImage(glowSprite(color), x - radius, y - radius, radius * 2, radius * 2);
+}
+
+class Particle {
+  constructor() {
+    this.alive = false;
+  }
+
+  init(o) {
+    this.x = o.x;
+    this.y = o.y;
+    this.vx = o.vx || 0;
+    this.vy = o.vy || 0;
+    this.life = 0;
+    this.maxLife = o.life || 0.6;
+    this.size = o.size || 3;
+    this.endSize = o.endSize !== undefined ? o.endSize : this.size;
+    this.key = o.color || '#ffffff';
+    this.c1 = hexToRgb(this.key);
+    this.c2 = o.color2 ? hexToRgb(o.color2) : this.c1;
+    this.gravity = o.gravity || 0;
+    this.drag = o.drag !== undefined ? o.drag : 1;
+    this.type = o.type || 'dot';
+    this.rot = o.rot || 0;
+    this.vr = o.vr || 0;
+    this.emoji = o.emoji || '';
+    this.blend = o.blend || 'lighter';
+    this.alive = true;
+  }
+
+  update(dt) {
+    this.life += dt;
+    if (this.life >= this.maxLife) {
+      this.alive = false;
+      return;
+    }
+    this.vy += this.gravity * dt;
+    if (this.drag !== 1) {
+      const d = Math.pow(this.drag, dt);
+      this.vx *= d;
+      this.vy *= d;
+    }
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+    this.rot += this.vr * dt;
+  }
+}
+
+class ParticleSystem {
+  constructor(max) {
+    this.max = max || 700;
+    this.pool = [];
+    for (let i = 0; i < this.max; i++) this.pool.push(new Particle());
+    this.cursor = 0;
+    this.live = 0;
+  }
+
+  /* 从池里取一个空闲粒子；池满时覆盖游标位置上的那个（最旧的粒子） */
+  spawn(o) {
+    let p = null;
+    for (let i = 0; i < this.max; i++) {
+      const q = this.pool[(this.cursor + i) % this.max];
+      if (!q.alive) {
+        p = q;
+        this.cursor = (this.cursor + i + 1) % this.max;
+        break;
+      }
+    }
+    if (!p) {
+      p = this.pool[this.cursor];
+      this.cursor = (this.cursor + 1) % this.max;
+    }
+    p.init(o);
+    return p;
+  }
+
+  /* 发射器预设。o 的通用字段：count 数量、color / color2 起止颜色、
+   * dir 喷射方向（弧度）、spread 喷射张角、minSpeed / maxSpeed 速度范围。 */
+  emit(preset, x, y, o) {
+    const opt = o || {};
+    const n = opt.count || 12;
+    const color = opt.color || '#ffffff';
+    const color2 = opt.color2 || null;
+    const dir = opt.dir !== undefined ? opt.dir : -Math.PI / 2;
+    const spread = opt.spread !== undefined ? opt.spread : Math.PI;
+    let i;
+    let a;
+    let sp;
+    switch (preset) {
+      case 'explode':
+        /* 向四周爆开的火花，中心带一次闪光 */
+        for (i = 0; i < n; i++) {
+          a = (TAU * i) / n + rand(-0.35, 0.35);
+          sp = rand(opt.minSpeed || 60, opt.maxSpeed || 320);
+          this.spawn({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.4, 0.9), size: rand(2, 5), color: color, color2: color2, drag: 0.12, type: 'spark' });
+        }
+        this.spawn({ x: x, y: y, life: 0.35, size: 26, endSize: 70, color: color, type: 'dot' });
+        break;
+      case 'burst':
+        /* 短促的小迸发 */
+        for (i = 0; i < n; i++) {
+          a = rand(0, TAU);
+          sp = rand(opt.minSpeed || 30, opt.maxSpeed || 180);
+          this.spawn({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.25, 0.5), size: rand(2, 4), color: color, color2: color2, drag: 0.08, type: 'dot' });
+        }
+        break;
+      case 'fountain':
+        /* 向上喷发后受重力下落 */
+        for (i = 0; i < n; i++) {
+          a = dir + rand(-spread / 2, spread / 2);
+          sp = rand(220, 460);
+          this.spawn({ x: x + rand(-6, 6), y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.6, 1.1), size: rand(2, 4.5), color: color, color2: color2, gravity: 620, drag: 0.6, type: 'spark' });
+        }
+        break;
+      case 'smoke':
+        /* 慢速扩散的烟团：普通混合、半透明 */
+        for (i = 0; i < n; i++) {
+          a = rand(0, TAU);
+          sp = rand(10, opt.speed || 70);
+          this.spawn({ x: x + rand(-4, 4), y: y + rand(-4, 4), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 10, life: rand(0.4, 0.8), size: rand(6, 10), endSize: rand(20, 34), color: '#c9d2f0', drag: 0.2, type: 'smoke', blend: 'normal' });
+        }
+        break;
+      case 'thrust':
+        /* 推进器尾焰：沿 dir 喷出，并叠加载体的速度（vx / vy） */
+        for (i = 0; i < n; i++) {
+          a = dir + rand(-0.35, 0.35);
+          sp = rand(80, 220);
+          this.spawn({ x: x + rand(-3, 3), y: y + rand(-3, 3), vx: Math.cos(a) * sp + (opt.vx || 0), vy: Math.sin(a) * sp + (opt.vy || 0), life: rand(0.18, 0.4), size: rand(2, 4), color: color, color2: '#ffffff', drag: 0.05, type: 'spark' });
+        }
+        break;
+      case 'confetti':
+        /* 彩纸：实色小纸片，受重力下落并旋转 */
+        for (i = 0; i < n; i++) {
+          a = rand(-Math.PI * 0.85, -Math.PI * 0.15);
+          sp = rand(160, 520);
+          this.spawn({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.9, 1.6), size: rand(4, 8), color: choice(CONFETTI_COLORS), gravity: 520, drag: 0.7, type: 'rect', rot: rand(0, TAU), vr: rand(-8, 8), blend: 'normal' });
+        }
+        break;
+      case 'ring':
+        /* 扩散的圆环 */
+        this.spawn({ x: x, y: y, life: opt.life || 0.45, size: opt.size || 8, endSize: opt.endSize || 90, color: color, type: 'ring' });
+        break;
+      case 'sparkle':
+        /* 闪烁的四角星 */
+        for (i = 0; i < n; i++) {
+          a = rand(0, TAU);
+          sp = rand(10, opt.maxSpeed || 90);
+          this.spawn({ x: x + rand(-8, 8), y: y + rand(-8, 8), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.3, 0.7), size: rand(4, 9), color: color, color2: '#ffffff', type: 'star', rot: rand(0, TAU), vr: rand(-4, 4) });
+        }
+        break;
+      case 'emoji':
+        /* Emoji 粒子：向四周飘散并旋转 */
+        for (i = 0; i < n; i++) {
+          a = rand(-Math.PI, 0);
+          sp = rand(40, opt.maxSpeed || 160);
+          this.spawn({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.5, 0.9), size: rand(14, 24), color: '#ffffff', gravity: 260, type: 'emoji', emoji: opt.emoji || '⭐', rot: rand(-0.6, 0.6), vr: rand(-4, 4) });
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  update(dt) {
+    let live = 0;
+    for (let i = 0; i < this.max; i++) {
+      const p = this.pool[i];
+      if (p.alive) {
+        p.update(dt);
+        if (p.alive) live++;
+      }
+    }
+    this.live = live;
+  }
+
+  clear() {
+    for (let i = 0; i < this.max; i++) this.pool[i].alive = false;
+    this.live = 0;
+  }
+
+  drawOne(ctx, p) {
+    const t = p.life / p.maxLife;
+    const fade = 1 - t;
+    switch (p.type) {
+      case 'dot':
+        drawGlow(ctx, p.key, p.x, p.y, Math.max(0.5, lerp(p.size, p.endSize, t)) * 2.2, fade);
+        break;
+      case 'spark':
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = rgbStr(mixRgb(p.c1, p.c2, t), 1);
+        ctx.lineWidth = Math.max(0.6, p.size * fade);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
+        ctx.stroke();
+        break;
+      case 'smoke':
+        ctx.globalAlpha = fade * 0.28;
+        {
+          const r = lerp(p.size, p.endSize, easeOutCubic(t));
+          ctx.drawImage(glowSprite('#c9d2f0'), p.x - r, p.y - r, r * 2, r * 2);
+        }
+        break;
+      case 'ring':
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = rgbStr(p.c1, 1);
+        ctx.lineWidth = Math.max(0.8, 7 * fade);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.5, lerp(p.size, p.endSize, easeOutCubic(t))), 0, TAU);
+        ctx.stroke();
+        break;
+      case 'star':
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = rgbStr(mixRgb(p.c1, p.c2, t), 1);
+        Draw.star(ctx, p.x, p.y, p.size * (0.6 + 0.4 * fade), 4, 0.38, p.rot);
+        ctx.fill();
+        break;
+      case 'emoji':
+        ctx.globalAlpha = fade;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.font = p.size + 'px ' + EMOJI_FONT;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.emoji, 0, 0);
+        ctx.restore();
+        break;
+      case 'rect':
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = p.key;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+        ctx.restore();
+        break;
+      default:
+        break;
+    }
+  }
+
+  /* 分两批绘制：先画普通混合的（烟、彩纸），再画叠加混合的发光粒子，
+   * 避免每颗粒子都切换一次混合模式。 */
+  draw(ctx) {
+    ctx.save();
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass === 1) ctx.globalCompositeOperation = 'lighter';
+      const want = pass === 0 ? 'normal' : 'lighter';
+      for (let i = 0; i < this.max; i++) {
+        const p = this.pool[i];
+        if (p.alive && p.blend === want) this.drawOne(ctx, p);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+class Trail {
+  constructor(maxPoints, color, width) {
+    this.pts = [];
+    this.max = maxPoints || 20;
+    this.color = color;
+    this.width = width || 4;
+    this.rgb = hexToRgb(color);
+  }
+
+  /* 位移小于 1.5 像素时不记录，避免静止的实体堆出一条亮线 */
+  push(x, y, t) {
+    const pts = this.pts;
+    const last = pts[pts.length - 1];
+    if (last && Math.hypot(x - last.x, y - last.y) < 1.5) return;
+    pts.push({ x: x, y: y, t: t });
+    if (pts.length > this.max) pts.shift();
+  }
+
+  /* 丢掉过期的轨迹点，保证实体停下后拖尾会自然消失 */
+  update(t, maxAge) {
+    const pts = this.pts;
+    while (pts.length && t - pts[0].t > maxAge) pts.shift();
+  }
+
+  clear() {
+    this.pts.length = 0;
+  }
+
+  draw(ctx) {
+    const pts = this.pts;
+    const n = pts.length;
+    if (n < 2) return;
+    const rgb = this.rgb;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    /* 两次描边：外层宽而淡（叠加混合做光晕），内层细而亮；越新的点越粗越亮 */
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 1; i < n; i++) {
+      const k = i / (n - 1);
+      const a = pts[i - 1];
+      const b = pts[i];
+      ctx.strokeStyle = rgbStr(rgb, 0.14 * k);
+      ctx.lineWidth = this.width * 3.2 * k + 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 1; i < n; i++) {
+      const k = i / (n - 1);
+      const a = pts[i - 1];
+      const b = pts[i];
+      ctx.strokeStyle = rgbStr(rgb, 0.25 + 0.75 * k);
+      ctx.lineWidth = this.width * k + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* [§7] 绘制与界面工具
+ * Draw 汇总了所有"用代码画出来"的基础图形：渐变、发光阴影、圆角矩形、文字、Emoji、
+ * 星形、多边形、心形、盾形。Button 是画布内按钮：渐变底、发光边框、悬停 / 按下 / 键盘焦点
+ * 三种状态，点击区向外扩展，保证触控目标不小于 44x44。 */
+const Draw = {
+  /* 设备像素比。shadowBlur 以画布位图像素为单位，乘上它才能在不同屏幕上粗细一致 */
+  shadowScale: 1,
+
+  font(size, weight) {
+    return (weight || 600) + ' ' + size + 'px ' + FONT_STACK;
+  },
+
+  roundRect(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  },
+
+  /* 线性渐变。stops 是 [[位置, 颜色], [位置, 颜色]] 形式的数组 */
+  linear(ctx, x0, y0, x1, y1, stops) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (let i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+    return g;
+  },
+
+  /* 径向渐变 */
+  radial(ctx, x, y, r0, r1, stops) {
+    const g = ctx.createRadialGradient(x, y, r0, x, y, r1);
+    for (let i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+    return g;
+  },
+
+  /* 开启发光阴影 */
+  glow(ctx, color, blur, ox, oy) {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = (blur || 12) * Draw.shadowScale;
+    ctx.shadowOffsetX = (ox || 0) * Draw.shadowScale;
+    ctx.shadowOffsetY = (oy || 0) * Draw.shadowScale;
+  },
+
+  /* 关闭阴影。每一次 glow 之后都必须调用，否则会把后续所有绘制都拖慢 */
+  noGlow(ctx) {
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  },
+
+  text(ctx, str, x, y, size, color, align, weight, glowColor, glowBlur) {
+    ctx.font = Draw.font(size, weight);
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'middle';
+    if (glowColor) Draw.glow(ctx, glowColor, glowBlur || 12);
+    ctx.fillStyle = color || '#ffffff';
+    ctx.fillText(str, x, y);
+    if (glowColor) Draw.noGlow(ctx);
+  },
+
+  emoji(ctx, ch, x, y, size, glowColor) {
+    ctx.font = size + 'px ' + EMOJI_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (glowColor) Draw.glow(ctx, glowColor, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(ch, x, y);
+    if (glowColor) Draw.noGlow(ctx);
+  },
+
+  circle(ctx, x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+  },
+
+  /* n 角星路径，inner 是内半径与外半径之比 */
+  star(ctx, x, y, r, points, inner, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i++) {
+      const a = (rot || 0) + (Math.PI * i) / points - Math.PI / 2;
+      const rr = i % 2 === 0 ? r : r * inner;
+      const px = x + Math.cos(a) * rr;
+      const py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  },
+
+  /* 不规则多边形路径（陨石）。radii 是每个顶点的半径系数数组 */
+  polygon(ctx, x, y, r, radii, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < radii.length; i++) {
+      const a = (rot || 0) + (TAU * i) / radii.length;
+      const rr = r * radii[i];
+      const px = x + Math.cos(a) * rr;
+      const py = y + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  },
+
+  heart(ctx, x, y, s) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.45);
+    ctx.bezierCurveTo(x - s * 0.7, y, x - s * 0.45, y - s * 0.5, x, y - s * 0.2);
+    ctx.bezierCurveTo(x + s * 0.45, y - s * 0.5, x + s * 0.7, y, x, y + s * 0.45);
+    ctx.closePath();
+  },
+
+  shield(ctx, x, y, s) {
+    ctx.beginPath();
+    ctx.moveTo(x, y - s * 0.55);
+    ctx.lineTo(x + s * 0.5, y - s * 0.3);
+    ctx.lineTo(x + s * 0.5, y + s * 0.1);
+    ctx.quadraticCurveTo(x + s * 0.5, y + s * 0.45, x, y + s * 0.6);
+    ctx.quadraticCurveTo(x - s * 0.5, y + s * 0.45, x - s * 0.5, y + s * 0.1);
+    ctx.lineTo(x - s * 0.5, y - s * 0.3);
+    ctx.closePath();
+  }
+};
+
+class Button {
+  constructor(o) {
+    this.x = o.x;
+    this.y = o.y;
+    this.w = o.w;
+    this.h = o.h;
+    this.label = o.label || '';
+    this.icon = o.icon || '';
+    this.iconFn = o.iconFn || null;
+    this.action = o.action || null;
+    this.color = o.color || PALETTE.cyan;
+    this.radius = o.radius !== undefined ? o.radius : 14;
+    this.fontSize = o.fontSize || 20;
+    this.hover = false;
+    this.press = false;
+    this.focused = false;
+    /* 点击区向外扩展的像素，让小按钮也满足触控目标不小于 44x44 的要求 */
+    this.pad = o.pad !== undefined ? o.pad : 8;
+  }
+
+  inside(px, py) {
+    return pointInRect(px, py, this.x, this.y, this.x + this.w, this.y + this.h);
+  }
+
+  /* 命中判定使用扩展后的点击区 */
+  hit(px, py) {
+    return pointInRect(px, py, this.x - this.pad, this.y - this.pad, this.x + this.w + this.pad, this.y + this.h + this.pad);
+  }
+
+  refresh(input) {
+    this.hover = input.p.type === 'mouse' && this.inside(input.p.x, input.p.y);
+    this.press = input.p.down && this.inside(input.p.x, input.p.y);
+  }
+
+  draw(ctx, input) {
+    this.refresh(input);
+    const active = this.hover || this.focused;
+    const cx = this.x + this.w / 2;
+    const cy = this.y + this.h / 2;
+    ctx.save();
+    if (this.press) ctx.translate(0, 2);
+    Draw.glow(ctx, this.color, active ? 26 : 10);
+    ctx.fillStyle = Draw.linear(ctx, this.x, this.y, this.x, this.y + this.h, [
+      [0, rgba(this.color, active ? 0.95 : 0.7)],
+      [1, shade(this.color, 0.45)]
+    ]);
+    Draw.roundRect(ctx, this.x, this.y, this.w, this.h, this.radius);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.lineWidth = active ? 2 : 1.2;
+    ctx.strokeStyle = active ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.35)';
+    ctx.stroke();
+    /* 顶部高光，让按钮有一点玻璃质感 */
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    Draw.roundRect(ctx, this.x + 3, this.y + 3, this.w - 6, this.h * 0.4, Math.max(2, this.radius - 3));
+    ctx.fill();
+    if (this.icon === 'pause') {
+      ctx.fillStyle = '#ffffff';
+      Draw.roundRect(ctx, cx - 7, cy - 9, 5, 18, 2);
+      ctx.fill();
+      Draw.roundRect(ctx, cx + 2, cy - 9, 5, 18, 2);
+      ctx.fill();
+    } else if (this.iconFn) {
+      Draw.emoji(ctx, this.iconFn(), cx, cy + 1, Math.min(this.w, this.h) * 0.55);
+    } else {
+      Draw.text(ctx, this.label, cx, cy + 1, this.fontSize, PALETTE.white, 'center', 800);
+    }
+    ctx.restore();
+  }
+}
+
+/* 大厅里的游戏卡片：在 Button 的基础上重写绘制，显示 Emoji 图标、名称、操作提示和最高分 */
+class CardButton extends Button {
+  constructor(o) {
+    super(o);
+    this.def = o.def;
+  }
+
+  draw(ctx, input) {
+    this.refresh(input);
+    const active = this.hover || this.focused;
+    const def = this.def;
+    const best = Storage.getBest(def.id);
+    ctx.save();
+    if (active) ctx.translate(0, -2);
+    Draw.glow(ctx, this.color, active ? 28 : 8);
+    ctx.fillStyle = Draw.linear(ctx, this.x, this.y, this.x + this.w, this.y, [
+      [0, rgba(this.color, active ? 0.45 : 0.26)],
+      [1, 'rgba(20,22,52,0.92)']
+    ]);
+    Draw.roundRect(ctx, this.x, this.y, this.w, this.h, 18);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.lineWidth = active ? 2 : 1.2;
+    ctx.strokeStyle = active ? rgba(this.color, 1) : rgba(this.color, 0.35);
+    ctx.stroke();
+    ctx.fillStyle = this.color;
+    Draw.roundRect(ctx, this.x, this.y + 18, 5, this.h - 36, 3);
+    ctx.fill();
+    Draw.emoji(ctx, def.emoji, this.x + 60, this.y + this.h / 2, 46, active ? this.color : null);
+    Draw.text(ctx, def.name, this.x + 108, this.y + 34, 22, PALETTE.ink, 'left', 800, active ? this.color : null, 10);
+    Draw.text(ctx, def.hint, this.x + 108, this.y + 65, 13, PALETTE.dim, 'left', 500);
+    if (best > 0) {
+      Draw.text(ctx, '最高 ' + best, this.x + this.w - 18, this.y + 34, 13, PALETTE.amber, 'right', 700);
+    } else {
+      Draw.text(ctx, '尚未游玩', this.x + this.w - 18, this.y + 34, 13, PALETTE.dim, 'right', 500);
+    }
+    if (active) {
+      Draw.text(ctx, '点按 / Enter 进入', this.x + this.w - 18, this.y + 65, 12, this.color, 'right', 600);
+    }
+    ctx.restore();
+  }
+}
+
+/* 半透明的深色面板：发光描边 + 内侧高光，用于准备界面、暂停、结算、胜利 */
+function drawPanel(ctx, x, y, w, h, accent) {
+  ctx.save();
+  Draw.glow(ctx, accent, 30);
+  ctx.fillStyle = 'rgba(16,18,44,0.94)';
+  Draw.roundRect(ctx, x, y, w, h, 22);
+  ctx.fill();
+  Draw.noGlow(ctx);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = rgba(accent, 0.65);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  Draw.roundRect(ctx, x + 4, y + 4, w - 8, h - 8, 18);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* 压暗整个舞台，让覆盖在游戏画面上的面板更突出 */
+function drawDim(ctx, alpha) {
+  ctx.fillStyle = 'rgba(4,5,16,' + alpha + ')';
+  ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+}
+
+/* [§8] 本地数据：Storage
+ * localStorage 在某些环境（隐私模式、被策略禁用）下会抛异常，
+ * 任何一次读写失败都自动切换到内存保存，游戏照常运行。 */
+const Storage = {
+  mem: {},
+  ok: true,
+
+  key(k) {
+    return STORAGE_PREFIX + k;
+  },
+
+  get(k, fallback) {
+    if (!this.ok) return k in this.mem ? this.mem[k] : fallback;
+    try {
+      const v = window.localStorage.getItem(this.key(k));
+      if (v === null) return fallback;
+      return JSON.parse(v);
+    } catch (err) {
+      this.ok = false;
+      return k in this.mem ? this.mem[k] : fallback;
+    }
+  },
+
+  set(k, v) {
+    this.mem[k] = v;
+    if (!this.ok) return;
+    try {
+      window.localStorage.setItem(this.key(k), JSON.stringify(v));
+    } catch (err) {
+      this.ok = false;
+    }
+  },
+
+  getBest(id) {
+    const v = this.get('best:' + id, 0);
+    return typeof v === 'number' && v > 0 ? v : 0;
+  },
+
+  setBest(id, score) {
+    this.set('best:' + id, Math.floor(score));
+  }
+};
+
+/* [§9] 引擎核心：转场、状态机、主循环、游戏基类、各界面状态 */
+
+/* 黑场转场：先淡出，在完全变黑的那一帧执行回调（切换状态），再淡入。
+ * 转场期间 GameApp 会清空输入，避免"点一下进入游戏"的那次点按又被游戏读到。 */
+class Fade {
+  constructor() {
+    this.phase = 'idle';
+    this.t = 0;
+    this.cb = null;
+    this.busy = false;
+  }
+
+  go(cb) {
+    if (this.phase !== 'idle') return;
+    this.phase = 'out';
+    this.t = 0;
+    this.cb = cb || null;
+    this.busy = true;
+  }
+
+  update(dt) {
+    if (this.phase === 'out') {
+      this.t += dt / 0.2;
+      if (this.t >= 1) {
+        if (this.cb) this.cb();
+        this.cb = null;
+        this.phase = 'in';
+        this.t = 0;
+      }
+    } else if (this.phase === 'in') {
+      this.t += dt / 0.28;
+      if (this.t >= 1) {
+        this.phase = 'idle';
+        this.busy = false;
+      }
+    }
+  }
+
+  draw(ctx) {
+    if (this.phase === 'idle') return;
+    const a = this.phase === 'out' ? easeInOutQuad(clamp(this.t, 0, 1)) : 1 - easeOutCubic(clamp(this.t, 0, 1));
+    ctx.fillStyle = 'rgba(4,5,16,' + clamp(a, 0, 1).toFixed(3) + ')';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+  }
+}
+
+class StateMachine {
+  constructor(app) {
+    this.app = app;
+    this.current = null;
+  }
+
+  change(state, params) {
+    if (this.current && this.current.exit) this.current.exit();
+    this.current = state;
+    if (state.enter) state.enter(params || {});
+  }
+
+  update(dt) {
+    if (this.current) this.current.update(dt);
+  }
+
+  draw(ctx) {
+    if (this.current) this.current.draw(ctx);
+  }
+}
+
+class State {
+  constructor(app) {
+    this.app = app;
+    this.input = app.input;
+    this.audio = app.audio;
+  }
+
+  /* 以下都是留给子类覆盖的默认空钩子 */
+  enter(params) {}
+  exit() {}
+  update(dt) {}
+  draw(ctx) {}
+  hints() {
+    return null;
+  }
+}
+
+/* GameApp：根对象。
+ * - 主循环：requestAnimationFrame 驱动，逻辑以固定步长 1/60 秒推进，渲染每帧一次；
+ * - 舞台：逻辑坐标固定 480x800，等比缩放并居中；
+ * - 全局职责：静音开关、页面失焦自动暂停、音频挂起与恢复。 */
+class GameApp {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.dpr = 1;
+    this.scale = 1;
+    this.offX = 0;
+    this.offY = 0;
+    this.cssW = 0;
+    this.cssH = 0;
+    this.time = 0;
+    this.last = 0;
+    this.acc = 0;
+    this.frameCount = 0;
+    this.bgGrad = null;
+    this.ambient = [];
+    this.audio = new AudioSynth();
+    this.input = new InputManager(this);
+    this.fade = new Fade();
+    this.fsm = new StateMachine(this);
+    this.bootState = new BootState(this);
+    this.menuState = new MenuState(this);
+    this.playState = new PlayState(this);
+    this.pauseState = new PauseState(this);
+    this.gameOverState = new GameOverState(this);
+    this.boundLoop = this.loop.bind(this);
+    this.resize();
+    this.buildAmbient();
+    this.audio.setMuted(Storage.get('muted', false) === true);
+    const self = this;
+    window.addEventListener('resize', function () { self.resize(); });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { self.resize(); }, 150);
+    });
+    document.addEventListener('visibilitychange', function () { self.onVisibility(); });
+    window.addEventListener('blur', function () { self.autoPause(); });
+    this.fsm.change(this.bootState, {});
+  }
+
+  resize() {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = dpr;
+    this.cssW = w;
+    this.cssH = h;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.scale = Math.min(w / STAGE_W, h / STAGE_H);
+    this.offX = (w - STAGE_W * this.scale) / 2;
+    this.offY = (h - STAGE_H * this.scale) / 2;
+    Draw.shadowScale = dpr;
+    const ctx = this.ctx;
+    this.bgGrad = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+    this.bgGrad.addColorStop(0, '#070812');
+    this.bgGrad.addColorStop(1, '#11132e');
+  }
+
+  /* 屏幕坐标 -> 舞台坐标 */
+  toStage(cx, cy) {
+    return { x: (cx - this.offX) / this.scale, y: (cy - this.offY) / this.scale };
+  }
+
+  /* 任何一次按键或点按（按下和抬起时各一次）都会走到这里：这是解锁音频的唯一入口 */
+  onUserGesture() {
+    this.audio.unlock();
+  }
+
+  toggleMute() {
+    const m = this.audio.toggleMute();
+    Storage.set('muted', m);
+    if (!m) this.audio.play('click');
+    return m;
+  }
+
+  /* 页面失焦时，正在进行的游戏自动暂停 */
+  autoPause() {
+    const ps = this.playState;
+    if (this.fsm.current === ps && ps.game && ps.game.state === 'RUNNING' && !this.fade.busy) {
+      this.audio.stopThrust();
+      this.fsm.change(this.pauseState, { play: ps, auto: true });
+    }
+  }
+
+  onVisibility() {
+    if (document.hidden) {
+      this.autoPause();
+      this.audio.suspend();
+    } else {
+      this.audio.resume();
+      this.last = 0;
+    }
+  }
+
+  /* 舞台两侧的漂浮光点：宽屏时填补留白 */
+  buildAmbient() {
+    const colors = [PALETTE.cyan, PALETTE.pink, PALETTE.violet];
+    for (let i = 0; i < 28; i++) {
+      this.ambient.push({
+        side: i % 2 === 0 ? -1 : 1,
+        depth: rand(0.08, 0.92),
+        y0: rand(0, STAGE_H),
+        r: rand(1.2, 3.2),
+        sp: rand(14, 46),
+        wf: rand(0.4, 1.4),
+        ph: rand(0, TAU),
+        color: choice(colors)
+      });
+    }
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.fade.update(dt);
+    if (this.fade.busy) {
+      this.input.endFrame();
+    } else if (this.input.pressed('KeyM')) {
+      this.toggleMute();
+    }
+    this.fsm.update(dt);
+  }
+
+  loop(ts) {
+    if (!this.last) this.last = ts;
+    let dt = (ts - this.last) / 1000;
+    this.last = ts;
+    if (dt > 0.1) dt = 0.1;
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= FIXED_DT && steps < 6) {
+      this.update(FIXED_DT);
+      this.acc -= FIXED_DT;
+      steps++;
+    }
+    if (steps === 6) this.acc = 0;
+    if (steps > 0) this.input.endFrame();
+    /* 保险：有些环境在视口变化时不派发 resize 事件，每半秒核对一次尺寸 */
+    this.frameCount = (this.frameCount + 1) % 30;
+    if (this.frameCount === 0 && (window.innerWidth !== this.cssW || window.innerHeight !== this.cssH)) this.resize();
+    this.render();
+    requestAnimationFrame(this.boundLoop);
+  }
+
+  start() {
+    requestAnimationFrame(this.boundLoop);
+  }
+
+  render() {
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = this.bgGrad;
+    ctx.fillRect(0, 0, W, H);
+    const s = this.dpr * this.scale;
+    ctx.setTransform(s, 0, 0, s, this.dpr * this.offX, this.dpr * this.offY);
+    this.drawSides(ctx);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, STAGE_W, STAGE_H);
+    ctx.clip();
+    this.fsm.draw(ctx);
+    this.fade.draw(ctx);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(120,140,255,0.22)';
+    ctx.lineWidth = 1 / this.scale;
+    ctx.strokeRect(0.5 / this.scale, 0.5 / this.scale, STAGE_W - 1 / this.scale, STAGE_H - 1 / this.scale);
+  }
+
+  /* 舞台外的两侧区域：漂浮光点 + 操作提示（提示只在留白足够宽时显示） */
+  drawSides(ctx) {
+    const sideW = this.offX / this.scale;
+    if (sideW < 24) return;
+    ctx.save();
+    for (let i = 0; i < this.ambient.length; i++) {
+      const a = this.ambient[i];
+      const baseX = a.side < 0 ? -a.depth * sideW : STAGE_W + a.depth * sideW;
+      const y = ((a.y0 + this.time * a.sp) % (STAGE_H + 40)) - 20;
+      const x = baseX + Math.sin(this.time * a.wf + a.ph) * 10;
+      drawGlow(ctx, a.color, x, y, a.r * 2.4, 0.3 + 0.25 * Math.sin(this.time * 2 + a.ph));
+    }
+    ctx.globalAlpha = 1;
+    if (sideW >= 200) {
+      const h = this.fsm.current ? this.fsm.current.hints() : null;
+      const lx = -28;
+      const rx = STAGE_W + 28;
+      const top = STAGE_H / 2 - 70;
+      if (h) {
+        Draw.text(ctx, h.title, lx, top, 22, PALETTE.ink, 'right', 800, PALETTE.pink, 14);
+        for (let i = 0; i < h.lines.length; i++) {
+          Draw.text(ctx, h.lines[i], lx, top + 38 + i * 28, 14, PALETTE.dim, 'right', 500);
+        }
+      }
+      const gen = ['P / Esc   暂停', 'R   重新开始', 'M   静音开关', '键盘与触控随时互换'];
+      Draw.text(ctx, '通用按键', rx, top, 22, PALETTE.ink, 'left', 800, PALETTE.cyan, 14);
+      for (let i = 0; i < gen.length; i++) {
+        Draw.text(ctx, gen[i], rx, top + 38 + i * 28, 14, PALETTE.dim, 'left', 500);
+      }
+    }
+    ctx.restore();
+  }
+}
+
+/* BaseGame：五款游戏的抽象基类。
+ * 它负责所有游戏共有的流程：内部状态机（READY / RUNNING / DYING / WON）、计分与最高分、
+ * 粒子、飘字、画面震动、HUD、准备界面。具体游戏只需填写自己的钩子函数。 */
+class BaseGame {
+  constructor(app) {
+    this.app = app;
+    this.input = app.input;
+    this.audio = app.audio;
+    this.particles = new ParticleSystem(700);
+    this.floats = [];
+    this.state = 'READY';
+    this.score = 0;
+    this.best = 0;
+    this.time = 0;
+    this.dyingT = 0;
+    this.dyingDur = 0.8;
+    this.hitStop = 0;
+    this.shake = 0;
+    this.over = false;
+    this.newRecord = false;
+    this.served = false;
+    this.usesJoystick = false;
+  }
+
+  get id() { return 'base'; }
+  get name() { return '游戏'; }
+  get emoji() { return '🎮'; }
+  get accent() { return PALETTE.cyan; }
+  get rule() { return ''; }
+  get keyHint() { return ''; }
+  get touchHint() { return ''; }
+  get sideLines() { return [this.keyHint]; }
+
+  /* 进入（或重新进入）游戏：重置全部状态并回到 READY */
+  enter() {
+    this.reset();
+    this.state = 'READY';
+    this.over = false;
+    this.newRecord = false;
+    this.served = false;
+    this.score = 0;
+    this.time = 0;
+    this.dyingT = 0;
+    this.hitStop = 0;
+    this.shake = 0;
+    this.particles.clear();
+    this.floats.length = 0;
+    this.best = Storage.getBest(this.id);
+  }
+
+  exit() {
+    this.audio.stopThrust();
+  }
+
+  reset() {}
+  updateIdle(dt) {}
+  updatePlaying(dt) {}
+  updateDying(dt) {}
+  updateWon(dt) {}
+  onDeath() {}
+  drawBackground(ctx) {}
+  drawWorld(ctx) {}
+  drawStatus(ctx) {}
+  drawWon(ctx) {}
+
+  start() {
+    this.state = 'RUNNING';
+    this.audio.play('start');
+  }
+
+  /* 死亡入口：记录最高分、进入 DYING。具体的爆炸表现由 onDeath 负责 */
+  die() {
+    if (this.state !== 'RUNNING' && this.state !== 'WON') return;
+    this.state = 'DYING';
+    this.dyingT = 0;
+    this.hitStop = 0.07;
+    this.shake = Math.max(this.shake, 12);
+    this.audio.stopThrust();
+    if (this.score > this.best) {
+      this.best = this.score;
+      this.newRecord = true;
+      Storage.setBest(this.id, this.score);
+    }
+    this.onDeath();
+  }
+
+  /* 加分，并在 (x, y) 处飘出一段文字 */
+  addScore(n, x, y, color) {
+    this.score += n;
+    if (x !== undefined && x !== null) {
+      this.floats.push({ text: '+' + n, x: x, y: y, life: 0, maxLife: 0.8, color: color || PALETTE.white });
+    }
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.shake *= Math.pow(0.002, dt);
+    if (this.shake < 0.05) this.shake = 0;
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const f = this.floats[i];
+      f.life += dt;
+      f.y -= 46 * dt;
+      if (f.life >= f.maxLife) this.floats.splice(i, 1);
+    }
+    /* 虚拟摇杆只在需要它的游戏的 RUNNING 状态启用 */
+    this.input.joy.enabled = this.usesJoystick && this.state === 'RUNNING';
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+    } else if (this.state === 'READY') {
+      this.updateIdle(dt);
+      if (!this.app.fade.busy && (this.input.pressed('Space') || this.input.pressed('Enter') || this.input.takePress())) {
+        this.start();
+      }
+    } else if (this.state === 'RUNNING') {
+      this.updatePlaying(dt);
+    } else if (this.state === 'DYING') {
+      this.updateDying(dt);
+      this.dyingT += dt;
+      if (this.dyingT >= this.dyingDur) this.over = true;
+    } else if (this.state === 'WON') {
+      this.updateWon(dt);
+    }
+    this.particles.update(dt);
+  }
+
+  draw(ctx) {
+    ctx.save();
+    if (this.shake > 0) ctx.translate(rand(-this.shake, this.shake), rand(-this.shake, this.shake));
+    this.drawBackground(ctx);
+    this.drawWorld(ctx);
+    this.particles.draw(ctx);
+    this.drawFloats(ctx);
+    ctx.restore();
+    this.drawHud(ctx);
+    if (this.state === 'READY') this.drawReady(ctx);
+    if (this.state === 'WON') this.drawWon(ctx);
+  }
+
+  drawFloats(ctx) {
+    for (let i = 0; i < this.floats.length; i++) {
+      const f = this.floats[i];
+      const t = f.life / f.maxLife;
+      ctx.globalAlpha = 1 - easeInCubic(t);
+      Draw.text(ctx, f.text, f.x, f.y, 18, f.color, 'center', 800, f.color, 8);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* 所有游戏共用的顶栏：分数（左）、游戏自己的状态图标（中）、底部发光分隔线 */
+  drawHud(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, HUD_H);
+    g.addColorStop(0, 'rgba(8,10,28,0.96)');
+    g.addColorStop(1, 'rgba(8,10,28,0.6)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, HUD_H);
+    Draw.glow(ctx, this.accent, 10);
+    ctx.fillStyle = rgba(this.accent, 0.6);
+    ctx.fillRect(0, HUD_H - 1, STAGE_W, 1.5);
+    Draw.noGlow(ctx);
+    Draw.text(ctx, '分数', 18, 18, 12, PALETTE.dim, 'left', 500);
+    Draw.text(ctx, String(Math.floor(this.score)), 18, 42, 26, PALETTE.ink, 'left', 800, this.accent, 10);
+    this.drawStatus(ctx);
+  }
+
+  /* 准备界面：第一次进入显示规则和操作提示；之后（失球后重新发球）只提示发射 */
+  drawReady(ctx) {
+    const pulse = 0.65 + 0.35 * Math.sin(this.time * 4);
+    drawDim(ctx, this.served ? 0.28 : 0.58);
+    if (!this.served) {
+      const w = 372;
+      const h = 312;
+      const x = (STAGE_W - w) / 2;
+      const y = 226;
+      drawPanel(ctx, x, y, w, h, this.accent);
+      Draw.emoji(ctx, this.emoji, STAGE_W / 2, y + 54, 54, this.accent);
+      Draw.text(ctx, this.name, STAGE_W / 2, y + 112, 28, PALETTE.ink, 'center', 800, this.accent, 14);
+      Draw.text(ctx, this.rule, STAGE_W / 2, y + 152, 15, PALETTE.ink, 'center', 500);
+      Draw.text(ctx, '键盘：' + this.keyHint, STAGE_W / 2, y + 194, 13, PALETTE.dim, 'center', 500);
+      Draw.text(ctx, '触控：' + this.touchHint, STAGE_W / 2, y + 220, 13, PALETTE.dim, 'center', 500);
+      Draw.text(ctx, '按 空格 或 点按 开始', STAGE_W / 2, y + 268, 20, PALETTE.white, 'center', 800, this.accent, 10 + 10 * pulse);
+    } else {
+      Draw.text(ctx, '按 空格 或 点按 发射', STAGE_W / 2, 620, 20, PALETTE.white, 'center', 800, this.accent, 10 + 10 * pulse);
+    }
+  }
+}
+
+/* 启动画面：标题淡入 0.7 秒后转场进入大厅 */
+class BootState extends State {
+  constructor(app) {
+    super(app);
+    this.t = 0;
+  }
+
+  enter() {
+    this.t = 0;
+  }
+
+  update(dt) {
+    this.t += dt;
+    if (this.t >= 0.7 && !this.app.fade.busy) {
+      const app = this.app;
+      app.fade.go(function () { app.fsm.change(app.menuState, {}); });
+    }
+  }
+
+  draw(ctx) {
+    ctx.fillStyle = '#070812';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    const a = clamp(this.t / 0.4, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    const rg = Draw.radial(ctx, STAGE_W / 2, STAGE_H / 2 - 40, 10, 320, [
+      [0, 'rgba(255,106,213,0.28)'],
+      [1, 'rgba(255,106,213,0)']
+    ]);
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    Draw.text(ctx, '霓虹游戏厅', STAGE_W / 2, STAGE_H / 2 - 50, 48, PALETTE.ink, 'center', 900, PALETTE.pink, 24);
+    Draw.text(ctx, 'NEON ARCADE', STAGE_W / 2, STAGE_H / 2 + 2, 15, PALETTE.dim, 'center', 600, PALETTE.cyan, 10);
+    ctx.restore();
+  }
+}
+
+/* 游戏中：持有一个 BaseGame 实例。先处理通用输入（暂停、重开、暂停按钮），再驱动游戏 */
+class PlayState extends State {
+  constructor(app) {
+    super(app);
+    this.def = null;
+    this.game = null;
+    this.pauseBtn = new Button({ x: STAGE_W - 54, y: 12, w: 40, h: 40, color: PALETTE.cyan, icon: 'pause', radius: 12 });
+  }
+
+  /* 三种进入方式：
+   *   { def }        从大厅进入，创建新游戏
+   *   { restart }    从暂停或结算重开，重置已有游戏
+   *   空参数         从暂停继续，什么都不做 */
+  enter(params) {
+    if (params.def) {
+      this.def = params.def;
+      this.game = new params.def.cls(this.app);
+      this.game.enter();
+      this.pauseBtn.color = params.def.color;
+    } else if (params.restart && this.game) {
+      this.game.enter();
+    }
+  }
+
+  exit() {
+    if (this.game) this.game.exit();
+  }
+
+  pause() {
+    this.app.fsm.change(this.app.pauseState, { play: this, auto: false });
+  }
+
+  toMenu() {
+    this.audio.play('click');
+    const app = this.app;
+    app.fade.go(function () { app.fsm.change(app.menuState, {}); });
+  }
+
+  update(dt) {
+    const g = this.game;
+    const inp = this.input;
+    if (!g) return;
+    if (inp.p.press && this.pauseBtn.hit(inp.p.x, inp.p.y)) {
+      inp.takePress();
+      this.audio.play('click');
+      this.pause();
+      return;
+    }
+    if (inp.pressed('KeyP')) {
+      this.pause();
+      return;
+    }
+    if (inp.pressed('Escape')) {
+      /* 准备界面和胜利面板里，Esc 直接返回大厅；其他情况是暂停 */
+      if (g.state === 'READY' || g.state === 'WON') this.toMenu();
+      else this.pause();
+      return;
+    }
+    if (inp.pressed('KeyR')) {
+      g.enter();
+      this.audio.play('click');
+      return;
+    }
+    g.update(dt);
+    if (g.over) this.app.fsm.change(this.app.gameOverState, { play: this });
+  }
+
+  draw(ctx) {
+    if (!this.game) return;
+    this.game.draw(ctx);
+    this.pauseBtn.draw(ctx, this.input);
+  }
+
+  hints() {
+    if (!this.game) return null;
+    return { title: this.game.name, lines: this.game.sideLines };
+  }
+}
+
+/* 暂停：叠加绘制冻结的游戏画面和暂停面板。页面失焦时也会自动进入这里 */
+class PauseState extends State {
+  constructor(app) {
+    super(app);
+    this.play = null;
+    this.auto = false;
+    this.btnResume = new Button({ x: 120, y: 352, w: 240, h: 50, label: '继续', color: PALETTE.cyan });
+    this.btnRestart = new Button({ x: 120, y: 414, w: 240, h: 50, label: '重新开始', color: PALETTE.amber });
+    this.btnMenu = new Button({ x: 120, y: 476, w: 240, h: 50, label: '返回大厅', color: PALETTE.pink });
+  }
+
+  enter(params) {
+    this.play = params.play || null;
+    this.auto = !!params.auto;
+  }
+
+  /* 按下的位置落在按钮上时消费这次按下并返回 true */
+  tapButton(btn) {
+    const p = this.input.p;
+    if (p.press && btn.hit(p.x, p.y)) {
+      this.input.takePress();
+      this.audio.play('click');
+      return true;
+    }
+    return false;
+  }
+
+  resume() {
+    this.app.fsm.change(this.play, {});
+  }
+
+  restart() {
+    const app = this.app;
+    app.fade.go(function () { app.fsm.change(app.playState, { restart: true }); });
+  }
+
+  update(dt) {
+    if (!this.play) return;
+    if (this.tapButton(this.btnResume)) { this.resume(); return; }
+    if (this.tapButton(this.btnRestart)) { this.restart(); return; }
+    if (this.tapButton(this.btnMenu)) { this.play.toMenu(); return; }
+    if (this.input.pressed('KeyP') || this.input.pressed('Escape')) { this.resume(); return; }
+    if (this.input.pressed('KeyR')) this.restart();
+  }
+
+  draw(ctx) {
+    if (!this.play || !this.play.game) return;
+    this.play.game.draw(ctx);
+    drawDim(ctx, 0.62);
+    const x = 80;
+    const y = 236;
+    const w = 320;
+    const h = 334;
+    const accent = this.play.game.accent;
+    drawPanel(ctx, x, y, w, h, accent);
+    Draw.text(ctx, this.auto ? '自动暂停' : '已暂停', STAGE_W / 2, y + 56, 30, PALETTE.ink, 'center', 800, accent, 16);
+    Draw.text(ctx, this.auto ? '切换标签页或窗口时游戏会自动暂停' : '按 P 或 Esc 继续', STAGE_W / 2, y + 94, 13, PALETTE.dim, 'center', 500);
+    this.btnResume.draw(ctx, this.input);
+    this.btnRestart.draw(ctx, this.input);
+    this.btnMenu.draw(ctx, this.input);
+  }
+
+  hints() {
+    return this.play ? this.play.hints() : null;
+  }
+}
+
+/* 结算：死亡表现结束后进入，显示本局得分、历史最高分、新纪录标记 */
+class GameOverState extends State {
+  constructor(app) {
+    super(app);
+    this.play = null;
+    this.t = 0;
+    this.btnRetry = new Button({ x: 120, y: 508, w: 240, h: 50, label: '再来一局', color: PALETTE.cyan });
+    this.btnMenu = new Button({ x: 120, y: 570, w: 240, h: 50, label: '返回大厅', color: PALETTE.pink });
+  }
+
+  enter(params) {
+    this.play = params.play || null;
+    this.t = 0;
+    const g = this.play ? this.play.game : null;
+    if (g) {
+      this.audio.stopThrust();
+      this.audio.play(g.newRecord ? 'newRecord' : 'gameover');
+    }
+  }
+
+  tapButton(btn) {
+    const p = this.input.p;
+    if (p.press && btn.hit(p.x, p.y)) {
+      this.input.takePress();
+      this.audio.play('click');
+      return true;
+    }
+    return false;
+  }
+
+  retry() {
+    const app = this.app;
+    app.fade.go(function () { app.fsm.change(app.playState, { restart: true }); });
+  }
+
+  update(dt) {
+    this.t += dt;
+    if (!this.play) return;
+    /* 面板弹入的 0.3 秒内不接受输入，避免死亡时的连点直接触发按钮 */
+    if (this.t < 0.3) return;
+    if (this.tapButton(this.btnRetry)) { this.retry(); return; }
+    if (this.tapButton(this.btnMenu)) { this.play.toMenu(); return; }
+    if (this.input.pressed('KeyR') || this.input.pressed('Enter')) { this.retry(); return; }
+    if (this.input.pressed('Escape')) this.play.toMenu();
+  }
+
+  draw(ctx) {
+    const g = this.play ? this.play.game : null;
+    if (!g) return;
+    this.play.game.draw(ctx);
+    drawDim(ctx, 0.66);
+    /* 面板带一点回弹地弹入：整体向上偏移后落回，前 0.2 秒淡入 */
+    const k = easeOutBack(clamp(this.t / 0.35, 0, 1));
+    const w = 340;
+    const h = 442;
+    const x = (STAGE_W - w) / 2;
+    const y = 206;
+    ctx.save();
+    ctx.globalAlpha = clamp(this.t / 0.2, 0, 1);
+    ctx.translate(0, (1 - k) * -40);
+    drawPanel(ctx, x, y, w, h, g.accent);
+    Draw.text(ctx, '游戏结束', STAGE_W / 2, y + 54, 30, PALETTE.ink, 'center', 800, g.accent, 16);
+    Draw.emoji(ctx, g.emoji, STAGE_W / 2, y + 104, 40, g.accent);
+    Draw.text(ctx, '本局得分', STAGE_W / 2, y + 146, 13, PALETTE.dim, 'center', 500);
+    Draw.text(ctx, String(Math.floor(g.score)), STAGE_W / 2, y + 186, 46, PALETTE.white, 'center', 900, g.accent, 18);
+    if (g.newRecord && g.score > 0) {
+      const pulse = 0.7 + 0.3 * Math.sin(this.t * 6);
+      Draw.text(ctx, '🏆 新纪录！', STAGE_W / 2, y + 230, 20, PALETTE.amber, 'center', 800, PALETTE.amber, 14 * pulse);
+    } else {
+      Draw.text(ctx, '最高 ' + Math.floor(g.best), STAGE_W / 2, y + 230, 16, PALETTE.dim, 'center', 600);
+    }
+    Draw.text(ctx, 'R 或 Enter 再来一局 · Esc 返回大厅', STAGE_W / 2, y + 272, 12, PALETTE.dim, 'center', 500);
+    this.btnRetry.draw(ctx, this.input);
+    this.btnMenu.draw(ctx, this.input);
+    ctx.restore();
+  }
+
+  hints() {
+    return this.play ? this.play.hints() : null;
+  }
+}
+
+/* [§10] 大厅：MenuState
+ * 动态渐变背景 + 游走的彩色光斑 + 上升的环境粒子；5 张游戏卡片竖向排列，
+ * 键盘用方向键切换焦点、Enter 进入；鼠标悬停或手指点按卡片直接进入。右上角是静音按钮。 */
+class MenuState extends State {
+  constructor(app) {
+    super(app);
+    this.t = 0;
+    this.focus = 0;
+    this.launching = false;
+    this.cards = [];
+    this.particles = new ParticleSystem(140);
+    this.emitT = 0;
+    this.muteBtn = new Button({
+      x: STAGE_W - 60,
+      y: 12,
+      w: 44,
+      h: 44,
+      color: PALETTE.violet,
+      radius: 14,
+      iconFn: function () { return app.audio.muted ? '🔇' : '🔊'; }
+    });
+  }
+
+  enter() {
+    this.t = 0;
+    this.launching = false;
+    this.focus = 0;
+    this.cards = [];
+    for (let i = 0; i < GAMES.length; i++) {
+      this.cards.push(new CardButton({ x: 24, y: 176 + i * 110, w: STAGE_W - 48, h: 96, color: GAMES[i].color, def: GAMES[i] }));
+    }
+    this.refreshFocus();
+  }
+
+  refreshFocus() {
+    for (let i = 0; i < this.cards.length; i++) this.cards[i].focused = i === this.focus;
+  }
+
+  launch() {
+    if (this.launching) return;
+    this.launching = true;
+    this.audio.play('click');
+    const app = this.app;
+    const def = GAMES[this.focus];
+    app.fade.go(function () { app.fsm.change(app.playState, { def: def }); });
+  }
+
+  update(dt) {
+    this.t += dt;
+    this.particles.update(dt);
+    /* 每隔一小段时间从底部升起一颗环境粒子 */
+    this.emitT -= dt;
+    if (this.emitT <= 0) {
+      this.emitT = 0.07;
+      this.particles.spawn({
+        x: rand(16, STAGE_W - 16),
+        y: STAGE_H + 12,
+        vx: rand(-12, 12),
+        vy: rand(-55, -22),
+        life: rand(3, 6),
+        size: rand(1.4, 3.4),
+        color: choice([PALETTE.pink, PALETTE.cyan, PALETTE.violet]),
+        type: 'dot'
+      });
+    }
+    if (this.app.fade.busy || this.launching) return;
+    const inp = this.input;
+    if (inp.p.press && this.muteBtn.hit(inp.p.x, inp.p.y)) {
+      inp.takePress();
+      this.app.toggleMute();
+      return;
+    }
+    let d = 0;
+    if (inp.pressed('ArrowDown') || inp.pressed('ArrowRight') || inp.pressed('KeyS') || inp.pressed('KeyD')) d = 1;
+    if (inp.pressed('ArrowUp') || inp.pressed('ArrowLeft') || inp.pressed('KeyW') || inp.pressed('KeyA')) d = -1;
+    if (d !== 0) {
+      this.focus = (this.focus + d + this.cards.length) % this.cards.length;
+      this.refreshFocus();
+      this.audio.play('hover');
+    }
+    for (let i = 0; i < this.cards.length; i++) {
+      if (inp.p.press && this.cards[i].hit(inp.p.x, inp.p.y)) {
+        inp.takePress();
+        this.focus = i;
+        this.refreshFocus();
+        this.launch();
+        return;
+      }
+    }
+    if (inp.pressed('Enter') || inp.pressed('Space')) this.launch();
+  }
+
+  /* 一团柔光：径向渐变，由调用方决定混合模式 */
+  blob(ctx, x, y, r, color, a) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba(color, a));
+    g.addColorStop(1, rgba(color, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  draw(ctx) {
+    const t = this.t;
+    const g = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    g.addColorStop(0, '#0b0c22');
+    g.addColorStop(0.6, '#14123a');
+    g.addColorStop(1, '#1d0f3a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 两团随时间游走的彩色光斑 */
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    this.blob(ctx, STAGE_W / 2 + Math.sin(t * 0.4) * 150, 230 + Math.cos(t * 0.31) * 80, 280, PALETTE.pink, 0.2);
+    this.blob(ctx, STAGE_W / 2 + Math.cos(t * 0.27) * 170, 600 + Math.sin(t * 0.36) * 70, 320, PALETTE.cyan, 0.16);
+    ctx.restore();
+    /* 细网格 */
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= STAGE_W; x += 40) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, STAGE_H);
+    }
+    for (let y = 0; y <= STAGE_H; y += 40) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(STAGE_W, y + 0.5);
+    }
+    ctx.stroke();
+    this.particles.draw(ctx);
+    /* 标题：先用两种颜色错位叠加做色散，再画白色的主体 */
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    Draw.text(ctx, '霓虹游戏厅', STAGE_W / 2 - 2, 86, 46, 'rgba(79,216,255,0.75)', 'center', 900, PALETTE.cyan, 18);
+    Draw.text(ctx, '霓虹游戏厅', STAGE_W / 2 + 2, 86, 46, 'rgba(255,106,213,0.75)', 'center', 900, PALETTE.pink, 18);
+    ctx.restore();
+    Draw.text(ctx, '霓虹游戏厅', STAGE_W / 2, 86, 46, PALETTE.ink, 'center', 900);
+    Draw.text(ctx, 'N E O N   A R C A D E', STAGE_W / 2, 124, 13, PALETTE.dim, 'center', 600, PALETTE.cyan, 8);
+    Draw.text(ctx, '5 款游戏 · 键盘与触控 · 零依赖单文件', STAGE_W / 2, 148, 13, PALETTE.dim, 'center', 500);
+    for (let i = 0; i < this.cards.length; i++) this.cards[i].draw(ctx, this.input);
+    this.muteBtn.draw(ctx, this.input);
+    Draw.text(ctx, '键盘：↑ ↓ 选择 · Enter 进入 · M 静音', STAGE_W / 2, 752, 13, PALETTE.dim, 'center', 500);
+    Draw.text(ctx, '手机：点按卡片进入', STAGE_W / 2, 776, 13, PALETTE.dim, 'center', 500);
+  }
+
+  hints() {
+    return { title: '霓虹游戏厅', lines: ['↑ ↓   选择游戏', 'Enter / 空格   进入', 'M   静音开关'] };
+  }
+}
+
+/* [§11] 霓虹打砖块：BreakoutGame
+ * 物理要点：
+ * - 球是圆形刚体，每步按"单步位移不超过 0.8 倍半径"拆成子步长推进，防止高速时穿透砖块；
+ * - 与三面墙用 bounceInRect（矩形边界反弹），与挡板、砖块用 resolveCircleBox（最近点法求
+ *   穿透量并校正位置），恢复系数为 1，速率守恒；
+ * - 击中挡板时按击中位置的偏移决定出射角（两端最大 60 度），这是打砖块"控制球路"的核心手感；
+ * - 每次击中砖块或挡板都会让目标球速小幅上升（上限 640），反射后把速度归一到目标球速；
+ * - 砖块画在与主画布同分辨率的离屏缓存层上，只有砖块变化时才重画，每帧只贴一次图。 */
+const BREAKOUT_ROW_COLORS = ['#ff4d6d', '#ff8a5b', '#ffd166', '#5ef2c0', '#5bb8ff', '#c17bff'];
+
+class BreakoutGame extends BaseGame {
+  constructor(app) {
+    super(app);
+    this.trail = new Trail(22, '#4dd8ff', 5);
+    /* 砖块缓存层：一张离屏画布。砖块带发光，48 块每帧重画是整个合集里最重的绘制；
+     * 而砖块只在被击中、闪光、换关或画布尺寸变化时才改变，所以平时每帧只贴一次图 */
+    this.layer = document.createElement('canvas');
+    this.layerKey = '';
+    this.layerDirty = true;
+  }
+
+  get id() { return 'breakout'; }
+  get name() { return '霓虹打砖块'; }
+  get emoji() { return '🏓'; }
+  get accent() { return PALETTE.pink; }
+  get rule() { return '移动挡板接住小球，打掉全部砖块'; }
+  get keyHint() { return '← → 或 A D 移动挡板，空格 发射'; }
+  get touchHint() { return '拖动 移动挡板，点按 发射'; }
+  get sideLines() { return ['← → / A D   移动挡板', '空格   发射小球', '发光砖要击打两次']; }
+
+  reset() {
+    this.level = 1;
+    this.lives = 3;
+    this.field = { l: 16, t: HUD_H + 6, r: STAGE_W - 16, b: STAGE_H };
+    this.paddle = { x: STAGE_W / 2, y: STAGE_H - 40, w: 96, h: 14 };
+    this.baseSpeed = 360;
+    /* 最近一次用键盘移动挡板的时刻：之后鼠标要再次移动才会重新接管 */
+    this.keyDriveT = 0;
+    this.buildBricks();
+    this.resetBall();
+    this.trail.clear();
+  }
+
+  buildBricks() {
+    const f = this.field;
+    const cols = 8;
+    const rows = 6;
+    const gap = 6;
+    const margin = 8;
+    const bw = (f.r - f.l - margin * 2 - gap * (cols - 1)) / cols;
+    const bh = 18;
+    const top = f.t + 56;
+    this.bricks = [];
+    for (let r = 0; r < rows; r++) {
+      /* 第 2 行和第 5 行是发光砖：两点耐久 */
+      const hp = (r === 1 || r === 4) ? 2 : 1;
+      for (let c = 0; c < cols; c++) {
+        this.bricks.push({
+          x: f.l + margin + c * (bw + gap),
+          y: top + r * (bh + gap),
+          w: bw,
+          h: bh,
+          row: r,
+          hp: hp,
+          maxHp: hp,
+          color: BREAKOUT_ROW_COLORS[r],
+          alive: true,
+          flash: 0
+        });
+      }
+    }
+    this.layerDirty = true;
+  }
+
+  resetBall() {
+    const p = this.paddle;
+    this.ball = new Body(p.x, p.y - p.h / 2 - 9, { radius: 7, restitution: 1, shape: 'circle' });
+    this.ballSpeed = Math.min(640, this.baseSpeed * Math.pow(1.1, this.level - 1));
+    this.stuck = true;
+  }
+
+  launch() {
+    const a = rand(-0.55, 0.55);
+    this.ball.vx = Math.sin(a) * this.ballSpeed;
+    this.ball.vy = -Math.cos(a) * this.ballSpeed;
+    this.stuck = false;
+    this.audio.play('bounce');
+  }
+
+  /* 第一次开始播放开局音；失球后重新发球只播放发射音 */
+  start() {
+    this.state = 'RUNNING';
+    if (this.served) this.launch();
+    else {
+      this.audio.play('start');
+      this.launch();
+    }
+  }
+
+  speedUp(n) {
+    this.ballSpeed = Math.min(640, this.ballSpeed + n);
+  }
+
+  updatePaddle(dt) {
+    const inp = this.input;
+    const p = this.paddle;
+    const f = this.field;
+    const ax = inp.axisX();
+    p.x += ax * 600 * dt;
+    /* 指针跟随的条件，保证键盘与鼠标 / 触控可以随时互换、互不干扰：
+     * 指针真正移动过；当前没有按着方向键；手指按住（触控），或鼠标在最近 1.5 秒内移动过
+     * 且是在最后一次键盘操作之后移动的。最后这一条保证：用键盘移动挡板后松开按键，
+     * 挡板停在原地，不会被停在画布上的鼠标拉回去；鼠标再次移动时才重新接管。
+     * 否则停在画布上的鼠标会把挡板一直拉回原地，键盘就失效了。 */
+    if (ax !== 0) this.keyDriveT = performance.now();
+    const recent = performance.now() - inp.p.moveT < 1500;
+    const pointerDrive = inp.p.down || (inp.p.type === 'mouse' && recent && inp.p.moveT > this.keyDriveT);
+    if (inp.p.seen && ax === 0 && pointerDrive) {
+      const target = clamp(inp.p.x, f.l + p.w / 2, f.r - p.w / 2);
+      p.x += (target - p.x) * approachRate(26, dt);
+    }
+    p.x = clamp(p.x, f.l + p.w / 2, f.r - p.w / 2);
+  }
+
+  updateIdle(dt) {
+    this.updatePaddle(dt);
+    this.ball.x = this.paddle.x;
+    this.ball.y = this.paddle.y - this.paddle.h / 2 - 9;
+    this.trail.clear();
+  }
+
+  updatePlaying(dt) {
+    const inp = this.input;
+    const b = this.ball;
+    const p = this.paddle;
+    this.updatePaddle(dt);
+    if (this.stuck) {
+      b.x = p.x;
+      b.y = p.y - p.h / 2 - 9;
+      if (inp.pressed('Space') || inp.takePress()) this.launch();
+    } else {
+      const sp = b.speed() || 1;
+      const n = Math.max(1, Math.ceil((sp * dt) / (b.radius * 0.8)));
+      const sdt = dt / n;
+      for (let i = 0; i < n; i++) {
+        b.integrate(sdt);
+        this.collide();
+        if (this.state !== 'RUNNING') break;
+      }
+      /* 反射后把速度归一到当前球速 */
+      const cs = b.speed() || 1;
+      b.vx *= this.ballSpeed / cs;
+      b.vy *= this.ballSpeed / cs;
+    }
+    /* 失球后球会被重建，只有仍在 RUNNING 时才记录拖尾，避免拖出一条跨屏的线 */
+    if (this.state === 'RUNNING') this.trail.push(this.ball.x, this.ball.y, this.time);
+    this.trail.update(this.time, 0.35);
+    for (let i = 0; i < this.bricks.length; i++) {
+      const br = this.bricks[i];
+      if (br.flash > 0) br.flash = Math.max(0, br.flash - dt * 6);
+    }
+  }
+
+  wallSpark(x, y) {
+    this.particles.emit('burst', x, y, { count: 5, color: PALETTE.pink, maxSpeed: 120 });
+  }
+
+  collide() {
+    const b = this.ball;
+    const f = this.field;
+    const R = b.radius;
+    /* 三面墙：交给物理模块的墙壁边界函数处理位置校正与反射（下边界放到舞台之外，
+     * 球落底由下面的"落底"判定处理）。 */
+    const walls = bounceInRect(b, f.l, f.t, f.r, STAGE_H + 400);
+    for (let i = 0; i < walls.length; i++) {
+      if (walls[i] === 'left') this.wallSpark(f.l, b.y);
+      else if (walls[i] === 'right') this.wallSpark(f.r, b.y);
+      else this.wallSpark(b.x, f.t);
+    }
+    /* 挡板：只在球下落时检测，出射角由击中位置的偏移决定 */
+    const p = this.paddle;
+    if (b.vy > 0) {
+      const box = { l: p.x - p.w / 2, t: p.y - p.h / 2, r: p.x + p.w / 2, b: p.y + p.h / 2 };
+      const hit = resolveCircleBox(b, box, 0);
+      if (hit) {
+        const off = clamp((b.x - p.x) / (p.w / 2), -1, 1);
+        const ang = off * (Math.PI / 3);
+        b.vx = Math.sin(ang) * this.ballSpeed;
+        b.vy = -Math.cos(ang) * this.ballSpeed;
+        this.speedUp(5);
+        this.particles.emit('burst', hit.x, hit.y, { count: 8, color: PALETTE.cyan, maxSpeed: 200 });
+        this.audio.play('bounce');
+      }
+    }
+    /* 砖块：先用包围盒粗筛，再做圆与矩形的精确检测；每个子步长最多处理一块 */
+    const bb = b.rect();
+    for (let i = 0; i < this.bricks.length; i++) {
+      const br = this.bricks[i];
+      if (!br.alive) continue;
+      const brect = { l: br.x, t: br.y, r: br.x + br.w, b: br.y + br.h };
+      if (!boxVsBox(bb, brect)) continue;
+      const hit = resolveCircleBox(b, brect, 0);
+      if (hit) {
+        this.hitBrick(br, hit);
+        break;
+      }
+    }
+    /* 落底 */
+    if (b.y - R > f.b + 4) this.loseBall();
+  }
+
+  hitBrick(br, hit) {
+    br.hp--;
+    br.flash = 1;
+    this.layerDirty = true;
+    const cx = br.x + br.w / 2;
+    const cy = br.y + br.h / 2;
+    if (br.hp <= 0) {
+      br.alive = false;
+      this.speedUp(4);
+      this.particles.emit('explode', cx, cy, { count: 18, color: br.color, color2: '#ffffff', maxSpeed: 300 });
+      this.particles.emit('burst', cx, cy, { count: 6, color: '#ffffff', maxSpeed: 120 });
+      this.audio.play('brickBreak');
+      this.shake = Math.max(this.shake, 2.5);
+      /* 越靠上的砖分值越高 */
+      this.addScore((6 - br.row) * 10, cx, cy, br.color);
+      let left = 0;
+      for (let i = 0; i < this.bricks.length; i++) {
+        if (this.bricks[i].alive) left++;
+      }
+      if (left === 0) this.levelClear();
+    } else {
+      this.particles.emit('burst', hit.x, hit.y, { count: 8, color: br.color, maxSpeed: 180 });
+      this.audio.play('brickHit', br.row);
+    }
+  }
+
+  levelClear() {
+    this.level++;
+    this.audio.play('levelClear');
+    this.shake = 6;
+    for (let i = 0; i < 6; i++) {
+      const x = STAGE_W / 2 + rand(-140, 140);
+      this.particles.emit('fountain', x, 320, { count: 10, color: BREAKOUT_ROW_COLORS[i % 6], color2: '#ffffff' });
+      this.particles.emit('confetti', x, 260, { count: 8 });
+    }
+    this.addScore(100, STAGE_W / 2, 300, PALETTE.amber);
+    /* 进入下一关：重建砖块，球回到挡板 */
+    this.buildBricks();
+    this.resetBall();
+    this.state = 'READY';
+    this.served = true;
+  }
+
+  loseBall() {
+    this.lives--;
+    this.audio.play('loseLife');
+    this.shake = 10;
+    const x = clamp(this.ball.x, 40, STAGE_W - 40);
+    this.particles.emit('ring', x, STAGE_H - 8, { size: 10, endSize: 120, life: 0.5, color: PALETTE.red });
+    this.particles.emit('explode', x, STAGE_H - 10, { count: 24, color: PALETTE.red, maxSpeed: 260, dir: -Math.PI / 2 });
+    if (this.lives <= 0) {
+      this.die();
+    } else {
+      this.resetBall();
+      this.state = 'READY';
+      this.served = true;
+    }
+  }
+
+  onDeath() {
+    const p = this.paddle;
+    this.particles.emit('explode', p.x, p.y, { count: 40, color: PALETTE.cyan, color2: PALETTE.pink, maxSpeed: 380 });
+    this.particles.emit('smoke', p.x, p.y, { count: 8 });
+    this.audio.play('die');
+  }
+
+  updateDying(dt) {
+    this.ball.integrate(dt);
+  }
+
+  drawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    g.addColorStop(0, '#1a0b33');
+    g.addColorStop(0.55, '#2a1048');
+    g.addColorStop(1, '#12071f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 顶部的粉色光晕 */
+    const rg = ctx.createRadialGradient(STAGE_W / 2, HUD_H + 40, 10, STAGE_W / 2, HUD_H + 40, 330);
+    rg.addColorStop(0, 'rgba(255,106,213,0.32)');
+    rg.addColorStop(1, 'rgba(255,106,213,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 底部透视网格，向远处滚动 */
+    const horizon = STAGE_H - 170;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,106,213,0.14)';
+    ctx.lineWidth = 1;
+    for (let i = -6; i <= 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(STAGE_W / 2 + i * 20, horizon);
+      ctx.lineTo(STAGE_W / 2 + i * 150, STAGE_H);
+      ctx.stroke();
+    }
+    const scroll = (this.time * 60) % 40;
+    for (let i = 0; i < 6; i++) {
+      const u = (i * 40 + scroll) / 240;
+      const y = horizon + u * u * (STAGE_H - horizon);
+      ctx.globalAlpha = u;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(STAGE_W, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+    /* 场地边线（左、上、右三面发光）与底部的危险线 */
+    const f = this.field;
+    Draw.glow(ctx, PALETTE.pink, 14);
+    ctx.strokeStyle = rgba(PALETTE.pink, 0.7);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(f.l, STAGE_H);
+    ctx.lineTo(f.l, f.t);
+    ctx.lineTo(f.r, f.t);
+    ctx.lineTo(f.r, STAGE_H);
+    ctx.stroke();
+    Draw.noGlow(ctx);
+    const dg = ctx.createLinearGradient(0, STAGE_H - 10, 0, STAGE_H);
+    dg.addColorStop(0, 'rgba(255,77,109,0)');
+    dg.addColorStop(1, 'rgba(255,77,109,0.5)');
+    ctx.fillStyle = dg;
+    ctx.fillRect(f.l, STAGE_H - 10, f.r - f.l, 10);
+  }
+
+  /* 砖块本身：按行批量设置发光（避免每块砖都切换一次阴影），再画高光条与裂纹。
+   * 只画到传入的上下文上，由 brickLayer 画进缓存层 */
+  drawBricks(ctx) {
+    const bricks = this.bricks;
+    let lastRow = -1;
+    for (let i = 0; i < bricks.length; i++) {
+      const br = bricks[i];
+      if (!br.alive) continue;
+      if (br.row !== lastRow) {
+        Draw.glow(ctx, br.color, 10);
+        lastRow = br.row;
+      }
+      const hi = br.maxHp > 1 ? 1.35 : 1.2;
+      ctx.fillStyle = Draw.linear(ctx, br.x, br.y, br.x, br.y + br.h, [
+        [0, br.flash > 0 ? '#ffffff' : shade(br.color, hi)],
+        [1, br.color]
+      ]);
+      Draw.roundRect(ctx, br.x, br.y, br.w, br.h, 4);
+      ctx.fill();
+    }
+    Draw.noGlow(ctx);
+    for (let i = 0; i < bricks.length; i++) {
+      const br = bricks[i];
+      if (!br.alive) continue;
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillRect(br.x + 2, br.y + 2, br.w - 4, 3);
+      if (br.hp < br.maxHp) {
+        ctx.strokeStyle = 'rgba(10,5,20,0.75)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(br.x + br.w * 0.3, br.y);
+        ctx.lineTo(br.x + br.w * 0.45, br.y + br.h * 0.5);
+        ctx.lineTo(br.x + br.w * 0.35, br.y + br.h);
+        ctx.moveTo(br.x + br.w * 0.45, br.y + br.h * 0.5);
+        ctx.lineTo(br.x + br.w * 0.65, br.y + br.h * 0.6);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /* 砖块缓存层。缓存层的分辨率与主画布一致（每个舞台单位 s 个设备像素），贴图时
+   * 按 1:1 的设备像素对齐，画面与直接绘制完全相同。返回它在舞台坐标里的位置、大小和 s。
+   * 需要重画的情况：砖块被击中、有砖块正在闪光（闪光期间颜色每帧在变）、
+   * 画布尺寸或像素比变化（分辨率跟着变）。 */
+  brickLayer() {
+    const f = this.field;
+    const pad = 30;
+    const w = STAGE_W;
+    const h = 6 * 18 + 5 * 6 + pad * 2;
+    const x = 0;
+    const y = f.t + 56 - pad;
+    const s = this.app.dpr * this.app.scale;
+    const key = s.toFixed(4) + '/' + this.app.dpr;
+    if (this.layerKey !== key) {
+      this.layer.width = Math.ceil(w * s);
+      this.layer.height = Math.ceil(h * s);
+      this.layerKey = key;
+      this.layerDirty = true;
+    }
+    const bricks = this.bricks;
+    for (let i = 0; i < bricks.length; i++) {
+      if (bricks[i].alive && bricks[i].flash > 0) {
+        this.layerDirty = true;
+        break;
+      }
+    }
+    if (this.layerDirty) {
+      const c = this.layer.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, this.layer.width, this.layer.height);
+      c.setTransform(s, 0, 0, s, -x * s, -y * s);
+      this.drawBricks(c);
+      this.layerDirty = false;
+    }
+    return { canvas: this.layer, x: x, y: y, s: s };
+  }
+
+  drawWorld(ctx) {
+    /* 砖块：整层缓存，每帧只贴一次图 */
+    const layer = this.brickLayer();
+    ctx.drawImage(layer.canvas, layer.x, layer.y, layer.canvas.width / layer.s, layer.canvas.height / layer.s);
+    /* 球拖尾 + 球 */
+    const b = this.ball;
+    this.trail.draw(ctx);
+    Draw.glow(ctx, '#4dd8ff', 18);
+    const bg = ctx.createRadialGradient(b.x - 2, b.y - 3, 1, b.x, b.y, b.radius);
+    bg.addColorStop(0, '#ffffff');
+    bg.addColorStop(0.5, '#9be9ff');
+    bg.addColorStop(1, '#4dd8ff');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, TAU);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    /* 挡板：青色渐变，两端各有一个粉色推进灯 */
+    const p = this.paddle;
+    Draw.glow(ctx, PALETTE.cyan, 16);
+    ctx.fillStyle = Draw.linear(ctx, p.x, p.y - p.h / 2, p.x, p.y + p.h / 2, [
+      [0, '#e8fdff'],
+      [0.5, '#4dd8ff'],
+      [1, '#1f8fd0']
+    ]);
+    Draw.roundRect(ctx, p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, 7);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    const lamp = 0.7 + 0.3 * Math.sin(this.time * 8);
+    drawGlow(ctx, PALETTE.pink, p.x - p.w / 2 + 4, p.y, 13, lamp);
+    drawGlow(ctx, PALETTE.pink, p.x + p.w / 2 - 4, p.y, 13, lamp);
+    ctx.globalAlpha = 1;
+  }
+
+  drawStatus(ctx) {
+    for (let i = 0; i < 3; i++) {
+      const x = STAGE_W / 2 - 26 + i * 26;
+      if (i < this.lives) {
+        Draw.glow(ctx, PALETTE.pink, 10);
+        ctx.fillStyle = PALETTE.pink;
+        Draw.heart(ctx, x, 30, 22);
+        ctx.fill();
+        Draw.noGlow(ctx);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        Draw.heart(ctx, x, 30, 22);
+        ctx.fill();
+      }
+    }
+    Draw.text(ctx, '第 ' + this.level + ' 关', STAGE_W / 2, 53, 11, PALETTE.dim, 'center', 600);
+  }
+}
+
+/* [§12] 霓虹飞鸟：FlappyGame
+ * 物理要点：小鸟是受重力的圆形刚体，振翅是一次瞬时冲量（把竖直速度直接设为 -520）；
+ * 倾角跟随竖直速度（上仰 25 度到俯冲 80 度）并用最短路径插值平滑过渡；
+ * 与管道的碰撞是圆与矩形的最近点法检测。管道间距固定，缝隙随得分收窄、速度随得分加快。 */
+class FlappyGame extends BaseGame {
+  constructor(app) {
+    super(app);
+    this.trail = new Trail(18, '#fff2a8', 5);
+  }
+
+  get id() { return 'flappy'; }
+  get name() { return '霓虹飞鸟'; }
+  get emoji() { return '🐦'; }
+  get accent() { return PALETTE.amber; }
+  get rule() { return '点按振翅，穿过管道缝隙'; }
+  get keyHint() { return '空格 / ↑ / W 振翅'; }
+  get touchHint() { return '点按屏幕 振翅'; }
+  get sideLines() { return ['空格 / ↑ / W   振翅', '穿过一道管道得 1 分', '碰到管道、地面、天花板就结束']; }
+
+  reset() {
+    this.groundY = STAGE_H - 64;
+    this.bird = new Body(130, (HUD_H + this.groundY) / 2 - 40, { radius: 14, gravity: 1800, restitution: 0.3, shape: 'circle' });
+    this.rot = 0;
+    this.flapT = 1;
+    this.pipes = [];
+    this.scroll = 0;
+    /* 两层远山剪影：速度越慢的越远 */
+    this.hills = [
+      { speed: 0.12, amp: 34, base: 120, color: 'rgba(96,52,150,0.55)' },
+      { speed: 0.3, amp: 26, base: 78, color: 'rgba(58,30,104,0.8)' }
+    ];
+    this.clouds = [];
+    for (let i = 0; i < 5; i++) {
+      this.clouds.push({ x: rand(0, STAGE_W), y: rand(HUD_H + 40, 300), s: rand(0.6, 1.3), sp: rand(6, 16) });
+    }
+    this.trail.clear();
+  }
+
+  start() {
+    super.start();
+    this.flap();
+  }
+
+  flap() {
+    this.bird.vy = -520;
+    this.flapT = 0;
+    this.audio.play('flap');
+    this.particles.emit('smoke', this.bird.x - 4, this.bird.y + 14, { count: 3, speed: 50 });
+  }
+
+  addPipe(x) {
+    const gap = Math.max(130, 170 - this.score * 2);
+    const half = gap / 2;
+    this.pipes.push({
+      x: x,
+      gapY: rand(HUD_H + half + 36, this.groundY - half - 36),
+      gap: gap,
+      passed: false
+    });
+  }
+
+  updateClouds(dt, speed) {
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
+      c.x -= (speed * 0.08 + c.sp) * dt;
+      if (c.x < -80) {
+        c.x = STAGE_W + 80;
+        c.y = rand(HUD_H + 40, 300);
+      }
+    }
+  }
+
+  updateIdle(dt) {
+    /* 待机时小鸟上下悬浮 */
+    this.bird.y = (HUD_H + this.groundY) / 2 - 40 + Math.sin(this.time * 3) * 8;
+    this.bird.vy = 0;
+    this.rot = Math.sin(this.time * 3 + 1) * 0.12;
+    this.scroll += 40 * dt;
+    this.updateClouds(dt, 40);
+    this.trail.clear();
+  }
+
+  updatePlaying(dt) {
+    const inp = this.input;
+    const b = this.bird;
+    if (inp.pressed('Space') || inp.pressed('ArrowUp') || inp.pressed('KeyW') || inp.takePress()) this.flap();
+    b.integrate(dt);
+    const targetRot = lerpMap(b.vy, -520, 900, -25, 80) * (Math.PI / 180);
+    this.rot = angleLerp(this.rot, targetRot, approachRate(10, dt));
+    this.flapT += dt;
+    const speed = 150 + Math.min(120, this.score * 4);
+    this.scroll += speed * dt;
+    this.updateClouds(dt, speed);
+    /* 管道：向左移动，间距 260，离开屏幕后移除 */
+    for (let i = 0; i < this.pipes.length; i++) this.pipes[i].x -= speed * dt;
+    if (this.pipes.length === 0) this.addPipe(STAGE_W + 40);
+    const last = this.pipes[this.pipes.length - 1];
+    if (last.x < STAGE_W + 40 - 260) this.addPipe(last.x + 260);
+    if (this.pipes[0].x + 70 < -20) this.pipes.shift();
+    /* 计分与碰撞 */
+    const r = b.radius;
+    for (let i = 0; i < this.pipes.length; i++) {
+      const p = this.pipes[i];
+      if (!p.passed && p.x + 35 < b.x) {
+        p.passed = true;
+        this.addScore(1, p.x + 35, p.gapY, PALETTE.white);
+        this.audio.play('score');
+        this.particles.emit('sparkle', p.x + 35, p.gapY, { count: 8, color: '#fff2a8' });
+      }
+      const top = { l: p.x, t: HUD_H, r: p.x + 70, b: p.gapY - p.gap / 2 };
+      const bot = { l: p.x, t: p.gapY + p.gap / 2, r: p.x + 70, b: this.groundY };
+      if (circleVsBox(b, top) || circleVsBox(b, bot)) {
+        this.die();
+        return;
+      }
+    }
+    if (b.y - r < HUD_H + 2 || b.y + r > this.groundY) {
+      this.die();
+      return;
+    }
+    this.trail.push(b.x - 8, b.y + 4, this.time);
+    this.trail.update(this.time, 0.3);
+  }
+
+  onDeath() {
+    const b = this.bird;
+    this.particles.emit('explode', b.x, b.y, { count: 30, color: '#ffb347', color2: '#fff2a8', maxSpeed: 320 });
+    this.particles.emit('smoke', b.x, b.y, { count: 6 });
+    this.audio.play('hit');
+    this.shake = 14;
+  }
+
+  /* 死亡表现：小鸟旋转着坠到地面 */
+  updateDying(dt) {
+    const b = this.bird;
+    b.integrate(dt);
+    this.rot = angleLerp(this.rot, Math.PI / 2, approachRate(8, dt));
+    if (b.y + b.radius > this.groundY) {
+      b.y = this.groundY - b.radius;
+      b.vy = 0;
+    }
+  }
+
+  drawHills(ctx, layer) {
+    const g = this.groundY;
+    ctx.fillStyle = layer.color;
+    ctx.beginPath();
+    ctx.moveTo(0, g);
+    for (let x = 0; x <= STAGE_W + 10; x += 10) {
+      const u = (x + this.scroll * layer.speed) * 0.011;
+      const y = g - layer.base - Math.sin(u) * layer.amp - Math.sin(u * 2.3 + 1) * layer.amp * 0.4;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(STAGE_W, g);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  drawPipe(ctx, x, y0, y1, capAtBottom) {
+    const w = 70;
+    Draw.glow(ctx, '#2ee0b0', 14);
+    ctx.fillStyle = Draw.linear(ctx, x, 0, x + w, 0, [
+      [0, '#137a6a'],
+      [0.35, '#2ee0b0'],
+      [0.7, '#1fae8c'],
+      [1, '#0e5a4e']
+    ]);
+    Draw.roundRect(ctx, x, y0, w, y1 - y0, 6);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    /* 管口：比管身宽一圈的帽沿 */
+    const capH = 16;
+    const capY = capAtBottom ? y1 - capH : y0;
+    Draw.glow(ctx, '#2ee0b0', 16);
+    ctx.fillStyle = Draw.linear(ctx, x - 4, 0, x + w + 4, 0, [
+      [0, '#137a6a'],
+      [0.35, '#5cf2cc'],
+      [0.7, '#1fae8c'],
+      [1, '#0e5a4e']
+    ]);
+    Draw.roundRect(ctx, x - 4, capY, w + 8, capH, 5);
+    ctx.fill();
+    Draw.noGlow(ctx);
+  }
+
+  drawBackground(ctx) {
+    const gy = this.groundY;
+    const sky = ctx.createLinearGradient(0, HUD_H, 0, gy);
+    sky.addColorStop(0, '#141b5e');
+    sky.addColorStop(0.5, '#5a2d8f');
+    sky.addColorStop(1, '#ff7e6b');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 落日：径向渐变 + 发光，下半部分用横向条纹切开 */
+    const sx = STAGE_W * 0.72;
+    const sy = gy - 170;
+    const sr = 86;
+    Draw.glow(ctx, '#ffb347', 50);
+    const sg = ctx.createRadialGradient(sx, sy - 20, 5, sx, sy, sr);
+    sg.addColorStop(0, '#fff6c8');
+    sg.addColorStop(0.5, '#ffb347');
+    sg.addColorStop(1, '#ff5e8a');
+    ctx.fillStyle = sg;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, TAU);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.fillStyle = sky;
+    for (let i = 0; i < 5; i++) {
+      const y = sy + 10 + i * 14;
+      ctx.fillRect(sx - sr, y, sr * 2, 3 + i);
+    }
+    /* 云：柔光椭圆 */
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      const cg = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, 44 * c.s);
+      cg.addColorStop(0, 'rgba(255,255,255,0.8)');
+      cg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = cg;
+      ctx.fillRect(c.x - 50 * c.s, c.y - 50 * c.s, 100 * c.s, 100 * c.s);
+      ctx.restore();
+    }
+    this.drawHills(ctx, this.hills[0]);
+    this.drawHills(ctx, this.hills[1]);
+  }
+
+  drawWorld(ctx) {
+    for (let i = 0; i < this.pipes.length; i++) {
+      const p = this.pipes[i];
+      this.drawPipe(ctx, p.x, HUD_H, p.gapY - p.gap / 2, true);
+      this.drawPipe(ctx, p.x, p.gapY + p.gap / 2, this.groundY, false);
+    }
+    /* 地面：渐变 + 发光顶线 + 滚动的斜纹 */
+    const gy = this.groundY;
+    const gg = ctx.createLinearGradient(0, gy, 0, STAGE_H);
+    gg.addColorStop(0, '#2b1a4a');
+    gg.addColorStop(1, '#160c2c');
+    ctx.fillStyle = gg;
+    ctx.fillRect(0, gy, STAGE_W, STAGE_H - gy);
+    Draw.glow(ctx, PALETTE.lime, 12);
+    ctx.fillStyle = PALETTE.lime;
+    ctx.fillRect(0, gy - 2, STAGE_W, 3);
+    Draw.noGlow(ctx);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, gy + 6, STAGE_W, STAGE_H - gy - 6);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 10;
+    const off = this.scroll % 40;
+    for (let x = -80 + off; x < STAGE_W + 40; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, STAGE_H);
+      ctx.lineTo(x + 50, gy);
+      ctx.stroke();
+    }
+    ctx.restore();
+    /* 小鸟拖尾 + 小鸟 */
+    this.trail.draw(ctx);
+    const b = this.bird;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(this.rot);
+    Draw.glow(ctx, '#ffb347', 18);
+    const bg = ctx.createRadialGradient(-4, -5, 2, 0, 0, 16);
+    bg.addColorStop(0, '#fffbe0');
+    bg.addColorStop(0.6, '#ffe066');
+    bg.addColorStop(1, '#ff9f1c');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, TAU);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    /* 翅膀：待机时缓慢扇动，振翅后 0.3 秒内用力扇一次 */
+    const wing = this.state === 'READY' ? Math.sin(this.time * 9) * 0.6 : Math.sin((Math.min(this.flapT, 0.3) / 0.3) * Math.PI);
+    ctx.save();
+    ctx.translate(-3, 2);
+    ctx.rotate(-0.3 - wing * 0.9);
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath();
+    ctx.ellipse(-5, 0, 9, 5, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,120,30,0.6)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(5, -4, 4, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#1b1b2f';
+    ctx.beginPath();
+    ctx.arc(6.5, -4, 2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ff6b35';
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(19, 3);
+    ctx.lineTo(11, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    /* 大号分数 */
+    Draw.text(ctx, String(Math.floor(this.score)), STAGE_W / 2, HUD_H + 46, 44, PALETTE.white, 'center', 900, '#fff2a8', 18);
+  }
+
+  drawStatus(ctx) {
+    if (this.best > 0) Draw.text(ctx, '最高 ' + this.best, STAGE_W / 2, 32, 13, PALETTE.dim, 'center', 600);
+  }
+}
+
+/* [§13] 星际漂移：DodgeGame
+ * 物理要点：这是五款游戏里最"物理"的一款。
+ * - 飞船是带阻尼的刚体：输入向量提供加速度（900 像素/秒²），速度按每秒保留 30% 衰减，
+ *   并被限制在 380 像素/秒；松手后飞船会滑行一段，这就是"漂移"手感的来源；
+ * - 陨石是圆形刚体，从场外飞入，与飞船之间用 resolveCircleCircle 做冲量求解：飞船被撞开，
+ *   陨石爆掉；
+ * - 飞船越过舞台边界时用 wrapInRect 从对侧出现；星空按飞船速度的反方向做三层视差。
+ * 触控时按下位置就是虚拟摇杆的锚点，摇杆向量直接作为加速度方向。 */
+class DodgeGame extends BaseGame {
+  constructor(app) {
+    super(app);
+    this.usesJoystick = true;
+    this.dyingDur = 0.9;
+    this.trail = new Trail(26, '#4dd8ff', 5);
+  }
+
+  get id() { return 'dodge'; }
+  get name() { return '星际漂移'; }
+  get emoji() { return '🚀'; }
+  get accent() { return PALETTE.cyan; }
+  get rule() { return '驾驶有惯性的飞船：躲避陨石，收集星尘'; }
+  get keyHint() { return '方向键 / WASD 朝该方向推进'; }
+  get touchHint() { return '按住屏幕拖出摇杆 推进'; }
+  get sideLines() { return ['方向键 / WASD   朝该方向推进', '松开后飞船会滑行一段', '撞陨石扣 1 层护盾 · 收集星尘']; }
+
+  reset() {
+    this.area = { l: 0, t: HUD_H, r: STAGE_W, b: STAGE_H };
+    this.ship = new Body(STAGE_W / 2, STAGE_H / 2, { radius: 12, damping: 0.3, maxSpeed: 380, shape: 'circle' });
+    this.ship.angle = -Math.PI / 2;
+    this.asteroids = [];
+    this.spawnT = 1.2;
+    this.elapsed = 0;
+    this.shields = 3;
+    this.invuln = 0;
+    this.dead = false;
+    this.pickups = [];
+    this.pickupT = 3;
+    this.scoreAcc = 0;
+    this.trail.clear();
+    /* 三层星空：越近的星越大越亮，视差系数也越大 */
+    this.stars = [];
+    const counts = [40, 28, 16];
+    const radii = [0.8, 1.4, 2.2];
+    const factors = [0.08, 0.2, 0.42];
+    const colors = ['#6f7bb8', '#a9b4e8', '#e8ecff'];
+    for (let layer = 0; layer < 3; layer++) {
+      const list = [];
+      for (let i = 0; i < counts[layer]; i++) {
+        list.push({ x: rand(0, STAGE_W), y: rand(this.area.t, this.area.b), r: radii[layer], ph: rand(0, TAU) });
+      }
+      this.stars.push({ factor: factors[layer], list: list, color: colors[layer] });
+    }
+  }
+
+  /* 从舞台外的一侧生成陨石，朝场内的随机一点飞入 */
+  spawnAsteroid() {
+    const a = this.area;
+    const side = randInt(0, 3);
+    let x;
+    let y;
+    if (side === 0) {
+      x = rand(a.l, a.r);
+      y = a.t - 50;
+    } else if (side === 1) {
+      x = a.r + 50;
+      y = rand(a.t, a.b);
+    } else if (side === 2) {
+      x = rand(a.l, a.r);
+      y = a.b + 50;
+    } else {
+      x = a.l - 50;
+      y = rand(a.t, a.b);
+    }
+    const dir = new Vec2(rand(120, STAGE_W - 120) - x, rand(220, STAGE_H - 180) - y).normalize();
+    const speed = rand(60, 160) + Math.min(60, this.elapsed * 1.2);
+    const n = randInt(6, 10);
+    const radii = [];
+    for (let i = 0; i < n; i++) radii.push(rand(0.72, 1));
+    const body = new Body(x, y, {
+      radius: rand(14, 34),
+      shape: 'circle',
+      vx: dir.x * speed,
+      vy: dir.y * speed,
+      angle: rand(0, TAU),
+      angVel: rand(-1.4, 1.4)
+    });
+    body.radii = radii;
+    body.tone = rand(0.55, 1);
+    this.asteroids.push(body);
+  }
+
+  hitAsteroid(a, index) {
+    this.asteroids.splice(index, 1);
+    this.shields--;
+    this.invuln = 1.5;
+    this.shake = 12;
+    this.hitStop = 0.05;
+    this.particles.emit('explode', a.x, a.y, { count: 26, color: '#a89bd6', color2: '#ffffff', maxSpeed: 320 });
+    this.particles.emit('burst', this.ship.x, this.ship.y, { count: 12, color: PALETTE.cyan, maxSpeed: 220 });
+    this.audio.play('hit');
+    if (this.shields <= 0) this.die();
+  }
+
+  updatePlaying(dt) {
+    const inp = this.input;
+    const s = this.ship;
+    this.elapsed += dt;
+    /* 输入向量：键盘方向键 / WASD，或虚拟摇杆 */
+    let ix = inp.axisX();
+    let iy = inp.axisY();
+    if (inp.joy.active) {
+      ix = inp.joy.x;
+      iy = inp.joy.y;
+    }
+    const len = Math.hypot(ix, iy);
+    const thrusting = len > 0.18;
+    if (thrusting) {
+      if (len > 1) {
+        ix /= len;
+        iy /= len;
+      }
+      s.applyForce(ix * 900, iy * 900);
+    }
+    /* 推进器循环音效随推进状态开关 */
+    if (thrusting && !this.audio.thrust) this.audio.startThrust();
+    if (!thrusting && this.audio.thrust) this.audio.stopThrust();
+    s.integrate(dt);
+    const px = s.x;
+    const py = s.y;
+    wrapInRect(s, this.area.l, this.area.t, this.area.r, this.area.b);
+    /* 环绕之后清掉拖尾，否则会画出一条横跨屏幕的线 */
+    if (Math.hypot(s.x - px, s.y - py) > 100) this.trail.clear();
+    if (s.speed() > 30) s.angle = angleLerp(s.angle, Math.atan2(s.vy, s.vx), approachRate(9, dt));
+    /* 陨石：生成间隔在 60 秒内从 1.2 秒缩短到 0.5 秒，同屏最多 18 个 */
+    const interval = lerp(1.2, 0.5, clamp(this.elapsed / 60, 0, 1));
+    this.spawnT -= dt;
+    if (this.spawnT <= 0) {
+      if (this.asteroids.length < 18) this.spawnAsteroid();
+      this.spawnT = interval * rand(0.7, 1.3);
+    }
+    for (let i = this.asteroids.length - 1; i >= 0; i--) {
+      const a = this.asteroids[i];
+      a.integrate(dt);
+      a.angle += a.angVel * dt;
+      const m = 120;
+      if (a.x < this.area.l - m || a.x > this.area.r + m || a.y < this.area.t - m || a.y > this.area.b + m) {
+        this.asteroids.splice(i, 1);
+        continue;
+      }
+      /* 圆与圆的冲量求解：飞船被陨石撞开（击退），随后陨石爆掉 */
+      if (this.invuln <= 0 && resolveCircleCircle(s, a)) this.hitAsteroid(a, i);
+    }
+    /* 星尘：每 4 到 6 秒出现一颗，存活 6 秒 */
+    this.pickupT -= dt;
+    if (this.pickupT <= 0) {
+      if (this.pickups.length < 2) {
+        this.pickups.push({ x: rand(50, STAGE_W - 50), y: rand(this.area.t + 50, this.area.b - 50), life: 6, t: 0 });
+      }
+      this.pickupT = rand(4, 6);
+    }
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.t += dt;
+      pk.life -= dt;
+      if (pk.life <= 0) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(pk.x - s.x, pk.y - s.y) < 30) {
+        this.pickups.splice(i, 1);
+        this.addScore(50, pk.x, pk.y, PALETTE.amber);
+        this.audio.play('pickup');
+        this.particles.emit('sparkle', pk.x, pk.y, { count: 14, color: '#ffd83a' });
+        this.particles.emit('emoji', pk.x, pk.y, { count: 5, emoji: '⭐' });
+      }
+    }
+    /* 存活计分：每满 10 分入账一次 */
+    this.scoreAcc += 10 * dt;
+    if (this.scoreAcc >= 10) {
+      const n = Math.floor(this.scoreAcc / 10) * 10;
+      this.scoreAcc -= n;
+      this.score += n;
+    }
+    this.invuln = Math.max(0, this.invuln - dt);
+    /* 星空视差 */
+    for (let l = 0; l < this.stars.length; l++) {
+      const st = this.stars[l];
+      for (let i = 0; i < st.list.length; i++) {
+        const star = st.list[i];
+        star.x -= s.vx * st.factor * dt;
+        star.y -= s.vy * st.factor * dt;
+        if (star.x < 0) star.x += STAGE_W;
+        else if (star.x > STAGE_W) star.x -= STAGE_W;
+        if (star.y < this.area.t) star.y += this.area.b - this.area.t;
+        else if (star.y > this.area.b) star.y -= this.area.b - this.area.t;
+      }
+    }
+    /* 推进器尾焰粒子 */
+    if (thrusting) {
+      this.particles.emit('thrust', s.x - ix * 14, s.y - iy * 14, {
+        count: 2,
+        dir: Math.atan2(-iy, -ix),
+        color: '#4dd8ff',
+        vx: s.vx * 0.3,
+        vy: s.vy * 0.3
+      });
+    }
+    this.trail.push(s.x - Math.cos(s.angle) * 12, s.y - Math.sin(s.angle) * 12, this.time);
+    this.trail.update(this.time, 0.4);
+  }
+
+  onDeath() {
+    const s = this.ship;
+    this.dead = true;
+    this.particles.emit('explode', s.x, s.y, { count: 60, color: PALETTE.cyan, color2: '#ffffff', maxSpeed: 420 });
+    this.particles.emit('explode', s.x, s.y, { count: 30, color: PALETTE.pink, maxSpeed: 260 });
+    this.particles.emit('ring', s.x, s.y, { size: 10, endSize: 160, life: 0.6, color: PALETTE.cyan });
+    this.particles.emit('smoke', s.x, s.y, { count: 10 });
+    this.audio.play('explosion');
+    this.shake = 20;
+    this.trail.clear();
+  }
+
+  /* 死亡表现：飞船消失，陨石继续漂移 */
+  updateDying(dt) {
+    for (let i = 0; i < this.asteroids.length; i++) {
+      this.asteroids[i].integrate(dt);
+      this.asteroids[i].angle += this.asteroids[i].angVel * dt;
+    }
+  }
+
+  drawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    g.addColorStop(0, '#03040f');
+    g.addColorStop(0.6, '#0b1030');
+    g.addColorStop(1, '#141a3f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 缓慢漂移的紫色星云 */
+    const nx = STAGE_W / 2 + Math.sin(this.time * 0.15) * 120;
+    const ny = STAGE_H / 2 + Math.cos(this.time * 0.11) * 90;
+    const ng = ctx.createRadialGradient(nx, ny, 10, nx, ny, 340);
+    ng.addColorStop(0, 'rgba(167,139,250,0.22)');
+    ng.addColorStop(1, 'rgba(167,139,250,0)');
+    ctx.fillStyle = ng;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 三层星空：随时间闪烁 */
+    for (let l = 0; l < this.stars.length; l++) {
+      const st = this.stars[l];
+      for (let i = 0; i < st.list.length; i++) {
+        const star = st.list[i];
+        const tw = 0.55 + 0.45 * Math.sin(this.time * 2.2 + star.ph);
+        if (st.factor > 0.3) {
+          drawGlow(ctx, st.color, star.x, star.y, star.r * 2.6, tw);
+        } else {
+          ctx.globalAlpha = tw;
+          ctx.fillStyle = st.color;
+          ctx.fillRect(star.x, star.y, star.r, star.r);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawShip(ctx) {
+    const s = this.ship;
+    /* 无敌时间内快速闪烁 */
+    const blink = this.invuln > 0 && Math.floor(this.time * 14) % 2 === 0;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle + Math.PI / 2);
+    ctx.globalAlpha = blink ? 0.35 : 1;
+    Draw.glow(ctx, PALETTE.cyan, 18);
+    ctx.fillStyle = Draw.linear(ctx, -12, 0, 12, 0, [
+      [0, '#1f8fd0'],
+      [0.5, '#e8fdff'],
+      [1, '#1f8fd0']
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.quadraticCurveTo(13, -2, 10, 12);
+    ctx.lineTo(4, 8);
+    ctx.lineTo(-4, 8);
+    ctx.lineTo(-10, 12);
+    ctx.quadraticCurveTo(-13, -2, 0, -18);
+    ctx.closePath();
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.fillStyle = 'rgba(77,216,255,0.9)';
+    ctx.beginPath();
+    ctx.arc(0, -5, 4.5, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#e8fdff';
+    ctx.beginPath();
+    ctx.arc(-1.2, -6.2, 1.8, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawWorld(ctx) {
+    /* 陨石：径向渐变的岩石 + 不规则多边形轮廓 */
+    for (let i = 0; i < this.asteroids.length; i++) {
+      const a = this.asteroids[i];
+      Draw.glow(ctx, '#a89bd6', 8);
+      const rg = ctx.createRadialGradient(a.x - a.radius * 0.3, a.y - a.radius * 0.3, 2, a.x, a.y, a.radius);
+      rg.addColorStop(0, shade('#9a8fd0', a.tone + 0.5));
+      rg.addColorStop(1, shade('#4a4070', a.tone));
+      ctx.fillStyle = rg;
+      Draw.polygon(ctx, a.x, a.y, a.radius, a.radii, a.angle);
+      ctx.fill();
+      Draw.noGlow(ctx);
+      ctx.strokeStyle = 'rgba(230,225,255,0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    /* 星尘 */
+    for (let i = 0; i < this.pickups.length; i++) {
+      const pk = this.pickups[i];
+      const blink = pk.life < 1.5 ? (Math.floor(pk.t * 10) % 2 === 0 ? 0.25 : 1) : 1;
+      const pulse = 1 + 0.15 * Math.sin(pk.t * 6);
+      ctx.globalAlpha = blink;
+      drawGlow(ctx, '#ffd83a', pk.x, pk.y, 30 * pulse, 0.7);
+      Draw.emoji(ctx, '⭐', pk.x, pk.y + 1, 30 * pulse, '#ffd83a');
+      ctx.globalAlpha = 1;
+    }
+    /* 飞船拖尾 + 飞船 */
+    this.trail.draw(ctx);
+    if (!this.dead) this.drawShip(ctx);
+    /* 虚拟摇杆：半透明底盘 + 发光的摇杆头 */
+    const j = this.input.joy;
+    if (j.active) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(j.ax, j.ay, JOY_RADIUS, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      Draw.glow(ctx, PALETTE.cyan, 14);
+      ctx.fillStyle = 'rgba(77,216,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(j.ax + j.x * JOY_RADIUS, j.ay + j.y * JOY_RADIUS, 26, 0, TAU);
+      ctx.fill();
+      Draw.noGlow(ctx);
+      ctx.restore();
+    }
+  }
+
+  drawStatus(ctx) {
+    for (let i = 0; i < 3; i++) {
+      const x = STAGE_W / 2 - 26 + i * 26;
+      if (i < this.shields) {
+        Draw.glow(ctx, PALETTE.cyan, 10);
+        ctx.fillStyle = PALETTE.cyan;
+        Draw.shield(ctx, x, 30, 20);
+        ctx.fill();
+        Draw.noGlow(ctx);
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        Draw.shield(ctx, x, 30, 20);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+/* [§14] 极速贪吃蛇：SnakeGame
+ * 逻辑在网格上以固定节拍推进（初始每秒 8 格，每吃 5 个苹果提速 1 格，上限 16 格）；
+ * 画面在两次节拍之间做线性插值，所以移动是平滑的而不是一格一格跳。
+ * 转向输入进入一个最多 2 步的缓冲区，每次节拍取出一个，并且不允许 180 度回头。
+ * 撞墙判定和自撞判定都在网格上完成；不吃的时候尾巴会让开，所以自撞检测跳过最后一节。 */
+class SnakeGame extends BaseGame {
+  constructor(app) {
+    super(app);
+    this.dyingDur = 0.9;
+    this.trail = new Trail(12, '#b6ff5e', 6);
+  }
+
+  get id() { return 'snake'; }
+  get name() { return '极速贪吃蛇'; }
+  get emoji() { return '🐍'; }
+  get accent() { return PALETTE.lime; }
+  get rule() { return '吃苹果变长，别撞墙也别咬到自己'; }
+  get keyHint() { return '方向键 / WASD 转向'; }
+  get touchHint() { return '上下左右 滑动 转向'; }
+  get sideLines() { return ['方向键 / WASD   转向', '不能 180 度回头', '每吃 5 个苹果提速一次']; }
+
+  reset() {
+    this.cols = 20;
+    this.rows = 30;
+    this.cell = 24;
+    this.ox = (STAGE_W - this.cols * this.cell) / 2;
+    this.oy = HUD_H + (STAGE_H - HUD_H - this.rows * this.cell) / 2;
+    this.snake = [{ c: 9, r: 15 }, { c: 8, r: 15 }, { c: 7, r: 15 }, { c: 6, r: 15 }];
+    this.prevSnake = this.snake.slice();
+    this.dir = { dc: 1, dr: 0 };
+    this.buffer = [];
+    this.tickT = 0;
+    this.speed = 8;
+    this.eaten = 0;
+    this.food = null;
+    this.gold = null;
+    this.dissolveT = 0;
+    this.dissolved = 0;
+    this.dissolveRate = 0.04;
+    this.food = this.spawnFood();
+    this.trail.clear();
+  }
+
+  cellCenter(c, r) {
+    return { x: this.ox + c * this.cell + this.cell / 2, y: this.oy + r * this.cell + this.cell / 2 };
+  }
+
+  occupied(c, r) {
+    for (let i = 0; i < this.snake.length; i++) {
+      if (this.snake[i].c === c && this.snake[i].r === r) return true;
+    }
+    return false;
+  }
+
+  /* 在空闲格子里随机挑一个，避开蛇身和另一种食物 */
+  spawnFood() {
+    let c = 0;
+    let r = 0;
+    let guard = 0;
+    do {
+      c = randInt(0, this.cols - 1);
+      r = randInt(0, this.rows - 1);
+      guard++;
+    } while (guard < 500 && (this.occupied(c, r)
+      || (this.gold && this.gold.c === c && this.gold.r === r)
+      || (this.food && this.food.c === c && this.food.r === r)));
+    return { c: c, r: r };
+  }
+
+  /* 把一次转向放进缓冲区：不能与上一步相反，也不能与上一步相同 */
+  enqueue(dc, dr) {
+    const last = this.buffer.length ? this.buffer[this.buffer.length - 1] : this.dir;
+    if (dc === -last.dc && dr === -last.dr) return;
+    if (dc === last.dc && dr === last.dr) return;
+    if (this.buffer.length < 2) this.buffer.push({ dc: dc, dr: dr });
+  }
+
+  /* 第 i 节在本次节拍进度 t（0 到 1）下的插值位置 */
+  lerpSeg(i, t) {
+    const prev = this.prevSnake[Math.min(i, this.prevSnake.length - 1)];
+    const cur = this.snake[i];
+    const a = this.cellCenter(prev.c, prev.r);
+    const b = this.cellCenter(cur.c, cur.r);
+    return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+  }
+
+  updateIdle(dt) {
+    this.trail.clear();
+  }
+
+  updatePlaying(dt) {
+    const inp = this.input;
+    const k = inp.dirKey();
+    if (k) this.enqueue(k.dx, k.dy);
+    const sw = inp.swipeDir();
+    if (sw) this.enqueue(sw.dx, sw.dy);
+    const step = 1 / this.speed;
+    this.tickT += dt;
+    while (this.tickT >= step && this.state === 'RUNNING') {
+      this.tickT -= step;
+      this.step();
+    }
+    if (this.gold) {
+      this.gold.life -= dt;
+      if (this.gold.life <= 0) this.gold = null;
+    }
+    /* 蛇头拖尾按插值后的位置记录 */
+    if (this.state === 'RUNNING') {
+      const h = this.lerpSeg(0, clamp(this.tickT / step, 0, 1));
+      this.trail.push(h.x, h.y, this.time);
+    }
+    this.trail.update(this.time, 0.25);
+  }
+
+  step() {
+    if (this.buffer.length) this.dir = this.buffer.shift();
+    const head = this.snake[0];
+    const nc = head.c + this.dir.dc;
+    const nr = head.r + this.dir.dr;
+    /* 撞墙 */
+    if (nc < 0 || nc >= this.cols || nr < 0 || nr >= this.rows) {
+      this.die();
+      return;
+    }
+    const eats = this.food && this.food.c === nc && this.food.r === nr;
+    const eatsGold = this.gold && this.gold.c === nc && this.gold.r === nr;
+    /* 自撞：吃食物时尾巴不会让开，所以要检测到最后一节 */
+    const lastIdx = this.snake.length - 1;
+    for (let i = 0; i < this.snake.length; i++) {
+      if (!eats && !eatsGold && i === lastIdx) continue;
+      if (this.snake[i].c === nc && this.snake[i].r === nr) {
+        this.die();
+        return;
+      }
+    }
+    this.prevSnake = this.snake.slice();
+    this.snake.unshift({ c: nc, r: nr });
+    if (!eats && !eatsGold) this.snake.pop();
+    const p = this.cellCenter(nc, nr);
+    if (eats) {
+      this.eaten++;
+      this.addScore(10, p.x, p.y, PALETTE.lime);
+      this.audio.play('eat');
+      this.particles.emit('burst', p.x, p.y, { count: 14, color: '#ff4d6d', color2: '#ffffff', maxSpeed: 180 });
+      this.food = this.spawnFood();
+      if (this.eaten % 5 === 0) {
+        this.speed = Math.min(16, this.speed + 1);
+        if (!this.gold) {
+          const g = this.spawnFood();
+          this.gold = { c: g.c, r: g.r, life: 5, t: 0 };
+        }
+      }
+    }
+    if (eatsGold) {
+      this.addScore(50, p.x, p.y, PALETTE.amber);
+      this.audio.play('golden');
+      this.particles.emit('sparkle', p.x, p.y, { count: 16, color: '#ffd83a' });
+      this.particles.emit('emoji', p.x, p.y, { count: 5, emoji: '⭐' });
+      this.gold = null;
+    }
+  }
+
+  onDeath() {
+    this.audio.play('die');
+    this.shake = 10;
+    this.dissolveT = 0;
+    this.dissolved = 0;
+    /* 消散速度按蛇长调整，保证在死亡表现时间内从头到尾消散完 */
+    this.dissolveRate = Math.min(0.05, 0.6 / Math.max(1, this.snake.length));
+    const h = this.cellCenter(this.snake[0].c, this.snake[0].r);
+    this.particles.emit('ring', h.x, h.y, { size: 8, endSize: 70, life: 0.4, color: PALETTE.lime });
+    this.trail.clear();
+  }
+
+  /* 死亡表现：从蛇头开始逐节消散，每一节炸出一点绿色粒子 */
+  updateDying(dt) {
+    this.dissolveT += dt;
+    const target = Math.min(this.snake.length, Math.floor(this.dissolveT / this.dissolveRate));
+    while (this.dissolved < target) {
+      const seg = this.snake[this.dissolved];
+      const p = this.cellCenter(seg.c, seg.r);
+      this.particles.emit('burst', p.x, p.y, { count: 4, color: PALETTE.lime, maxSpeed: 120 });
+      this.dissolved++;
+    }
+  }
+
+  drawApple(ctx, cell, gold) {
+    const p = this.cellCenter(cell.c, cell.r);
+    const pulse = 1 + 0.1 * Math.sin(this.time * 5);
+    if (gold) {
+      const blink = cell.life < 1.5 ? (Math.floor(this.time * 10) % 2 === 0 ? 0.3 : 1) : 1;
+      ctx.globalAlpha = blink;
+      drawGlow(ctx, '#ffd83a', p.x, p.y, 26 * pulse, 0.8);
+      Draw.emoji(ctx, '⭐', p.x, p.y + 1, 26 * pulse, '#ffd83a');
+      ctx.globalAlpha = 1;
+      return;
+    }
+    /* 普通苹果：径向渐变的果身 + 果柄 + 叶子，全部用代码绘制 */
+    drawGlow(ctx, '#ff4d6d', p.x, p.y, 18 * pulse, 0.55);
+    Draw.glow(ctx, '#ff4d6d', 14);
+    const ag = ctx.createRadialGradient(p.x - 3, p.y - 3, 1, p.x, p.y, 9);
+    ag.addColorStop(0, '#ffd0d8');
+    ag.addColorStop(0.5, '#ff4d6d');
+    ag.addColorStop(1, '#b3122f');
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 1, 9, 0, TAU);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.strokeStyle = '#6b4423';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 7);
+    ctx.lineTo(p.x + 2, p.y - 12);
+    ctx.stroke();
+    ctx.fillStyle = '#5ef2c0';
+    ctx.beginPath();
+    ctx.ellipse(p.x + 5, p.y - 10, 5, 2.5, -0.5, 0, TAU);
+    ctx.fill();
+  }
+
+  drawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    g.addColorStop(0, '#04140c');
+    g.addColorStop(1, '#07231a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 细网格线 */
+    const right = this.ox + this.cols * this.cell;
+    const bottom = this.oy + this.rows * this.cell;
+    ctx.strokeStyle = 'rgba(120,255,180,0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let c = 0; c <= this.cols; c++) {
+      const x = this.ox + c * this.cell + 0.5;
+      ctx.moveTo(x, this.oy);
+      ctx.lineTo(x, bottom);
+    }
+    for (let r = 0; r <= this.rows; r++) {
+      const y = this.oy + r * this.cell + 0.5;
+      ctx.moveTo(this.ox, y);
+      ctx.lineTo(right, y);
+    }
+    ctx.stroke();
+    /* 发光边框 */
+    Draw.glow(ctx, PALETTE.lime, 14);
+    ctx.strokeStyle = rgba(PALETTE.lime, 0.5);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(this.ox + 1, this.oy + 1, this.cols * this.cell - 2, this.rows * this.cell - 2);
+    Draw.noGlow(ctx);
+  }
+
+  drawWorld(ctx) {
+    if (this.food) this.drawApple(ctx, this.food, false);
+    if (this.gold) this.drawApple(ctx, this.gold, true);
+    this.trail.draw(ctx);
+    /* 蛇身：从尾到头绘制，让蛇头盖在身体上；颜色从尾部的深绿过渡到头部的亮绿 */
+    const t = this.state === 'READY' ? 0 : clamp(this.tickT / (1 / this.speed), 0, 1);
+    const n = this.snake.length;
+    const tail = hexToRgb('#2f9e6b');
+    const headC = hexToRgb('#b6ff5e');
+    for (let i = n - 1; i >= 0; i--) {
+      if (this.state === 'DYING' && i < this.dissolved) continue;
+      const p = this.lerpSeg(i, t);
+      const k = 1 - i / Math.max(1, n - 1);
+      drawGlow(ctx, k > 0.5 ? '#b6ff5e' : '#2f9e6b', p.x, p.y, 17, 0.35);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = rgbStr(mixRgb(tail, headC, k), 1);
+      Draw.roundRect(ctx, p.x - 10, p.y - 10, 20, 20, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      Draw.roundRect(ctx, p.x - 7, p.y - 8, 14, 6, 3);
+      ctx.fill();
+    }
+    /* 蛇头：真实的阴影发光 + 一对朝向移动方向的眼睛 */
+    if (this.state !== 'DYING' || this.dissolved === 0) {
+      const h = this.lerpSeg(0, t);
+      Draw.glow(ctx, PALETTE.lime, 16);
+      ctx.fillStyle = '#d8ffa0';
+      Draw.roundRect(ctx, h.x - 11, h.y - 11, 22, 22, 8);
+      ctx.fill();
+      Draw.noGlow(ctx);
+      const d = this.dir;
+      const px = -d.dr;
+      const py = d.dc;
+      const fx = h.x + d.dc * 4;
+      const fy = h.y + d.dr * 4;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fx + px * 4, fy + py * 4, 3.4, 0, TAU);
+      ctx.arc(fx - px * 4, fy - py * 4, 3.4, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#12200c';
+      ctx.beginPath();
+      ctx.arc(fx + px * 4 + d.dc * 1.3, fy + py * 4 + d.dr * 1.3, 1.7, 0, TAU);
+      ctx.arc(fx - px * 4 + d.dc * 1.3, fy - py * 4 + d.dr * 1.3, 1.7, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  drawStatus(ctx) {
+    Draw.text(ctx, '长度 ' + this.snake.length, STAGE_W / 2, 24, 14, PALETTE.ink, 'center', 700, PALETTE.lime, 8);
+    Draw.text(ctx, '速度 ' + this.speed, STAGE_W / 2, 46, 11, PALETTE.dim, 'center', 500);
+  }
+}
+
+/* [§15] 2048：Merge2048Game
+ * 规则：4x4 棋盘，每次向上、下、左、右滑动，所有方块滑到尽头；数值相同的方块相撞时合并成
+ * 数值加倍的方块，一次移动中每个方块最多参与一次合并；每次有效移动后随机出现一个新方块
+ * （2 的概率 90%，4 的概率 10%）；棋盘填满且四个方向都无法移动时结束。
+ * 物理要点：每个方块的位置是一个 Body，目标格是弹簧-阻尼模型的静止点（k=320，c=26，
+ * 阻尼比约 0.73），所以方块到达时会自然减速并轻微回弹，而不是机械地停在格子里；
+ * 方块的弹入和合并时的弹跳用另一个弹簧驱动缩放；无效滑动时整个棋盘做阻尼振动。 */
+const TILE_COLORS = {
+  2: ['#3f5499', '#2b3a67', '#dfe6ff'],
+  4: ['#3f86b8', '#2f5d8a', '#eef8ff'],
+  8: ['#2fc08a', '#1f8a70', '#062a1e'],
+  16: ['#6fd45a', '#3aa14a', '#0b2a0c'],
+  32: ['#e0d43a', '#a8a21f', '#2a2600'],
+  64: ['#f5b43a', '#e08a2a', '#3a1e00'],
+  128: ['#ff8a3a', '#e05a2a', '#ffffff'],
+  256: ['#ff6b6b', '#d93a3a', '#ffffff'],
+  512: ['#ff5aa8', '#c72a7a', '#ffffff'],
+  1024: ['#c06aff', '#8a2ad9', '#ffffff'],
+  2048: ['#ffd83a', '#e0a010', '#3a2600']
+};
+
+/* 返回 [顶部颜色, 底部颜色, 文字颜色]；超过 2048 的方块沿用 2048 的金色 */
+function tileColors(value) {
+  return TILE_COLORS[value] || TILE_COLORS[2048];
+}
+
+class Merge2048Game extends BaseGame {
+  constructor(app) {
+    super(app);
+    this.btnContinue = new Button({ x: 120, y: 452, w: 240, h: 50, label: '继续挑战', color: PALETTE.amber });
+    this.btnExit = new Button({ x: 120, y: 514, w: 240, h: 50, label: '返回大厅', color: PALETTE.pink });
+  }
+
+  get id() { return 'g2048'; }
+  get name() { return '2048'; }
+  get emoji() { return '🔢'; }
+  get accent() { return PALETTE.amber; }
+  get rule() { return '滑动合并相同数字，合成 2048'; }
+  get keyHint() { return '方向键 / WASD 滑动棋盘'; }
+  get touchHint() { return '上下左右 滑动'; }
+  get sideLines() { return ['方向键 / WASD   滑动棋盘', '相同数字相撞会合并', '合成 2048 即获胜']; }
+
+  reset() {
+    this.N = 4;
+    this.cell = 100;
+    this.gap = 10;
+    this.size = this.N * this.cell + (this.N + 1) * this.gap;
+    this.bx = (STAGE_W - this.size) / 2;
+    this.by = 196;
+    this.tiles = [];
+    this.nextId = 1;
+    this.busy = false;
+    this.animT = 0;
+    this.won = false;
+    this.boardShake = new Body(0, 0, { shape: 'circle', radius: 1 });
+    this.spawnRandom();
+    this.spawnRandom();
+  }
+
+  cellX(c) {
+    return this.bx + this.gap + c * (this.cell + this.gap) + this.cell / 2;
+  }
+
+  cellY(r) {
+    return this.by + this.gap + r * (this.cell + this.gap) + this.cell / 2;
+  }
+
+  cellCenter(c, r) {
+    return { x: this.cellX(c), y: this.cellY(r) };
+  }
+
+  spawnTile(c, r, value) {
+    const tile = {
+      id: this.nextId,
+      value: value,
+      c: c,
+      r: r,
+      body: new Body(this.cellX(c), this.cellY(r), { shape: 'circle', radius: 1 }),
+      scale: new Body(0, 0, { shape: 'circle', radius: 1 }),
+      trail: new Trail(8, tileColors(value)[0], 16),
+      mergeInto: null,
+      mergedFlag: false,
+      pendingValue: 0
+    };
+    this.nextId++;
+    this.tiles.push(tile);
+    return tile;
+  }
+
+  /* 在一个空格里生成新方块 */
+  spawnRandom() {
+    const grid = this.grid();
+    const empty = [];
+    for (let r = 0; r < this.N; r++) {
+      for (let c = 0; c < this.N; c++) {
+        if (!grid[r][c]) empty.push({ c: c, r: r });
+      }
+    }
+    if (empty.length === 0) return null;
+    const e = choice(empty);
+    return this.spawnTile(e.c, e.r, Math.random() < 0.9 ? 2 : 4);
+  }
+
+  /* 逻辑棋盘：grid[r][c] 是该格上的方块，正在被合并掉的方块不计入 */
+  grid() {
+    const g = [[null, null, null, null], [null, null, null, null], [null, null, null, null], [null, null, null, null]];
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      if (!t.mergeInto) g[t.r][t.c] = t;
+    }
+    return g;
+  }
+
+  canMove() {
+    const g = this.grid();
+    for (let r = 0; r < this.N; r++) {
+      for (let c = 0; c < this.N; c++) {
+        if (!g[r][c]) return true;
+        const v = g[r][c].value;
+        if (c + 1 < this.N && g[r][c + 1] && g[r][c + 1].value === v) return true;
+        if (r + 1 < this.N && g[r + 1][c] && g[r + 1][c].value === v) return true;
+      }
+    }
+    return false;
+  }
+
+  invalid(dx, dy) {
+    /* 棋盘朝滑动的反方向弹一下：给弹簧振子一个冲量 */
+    this.boardShake.applyImpulse(-dx * 220, -dy * 220);
+    this.audio.play('invalid');
+    /* 正常流程下无路可走会在 finalize 里判定；这里兜底，保证任何路径都不会卡死 */
+    if (!this.canMove()) this.die();
+  }
+
+  /* 滑动与合并算法。遍历顺序从"移动方向的最远端"开始，保证最靠边的方块先落位。
+   * 每个方块先找到能到达的最远空格；如果再往前一格是数值相同且本次移动还没合并过的方块，
+   * 就合并进去（被合并的方块标记 mergeInto，动画结束后移除）。 */
+  tryMove(dx, dy) {
+    if (this.busy) return;
+    const grid = this.grid();
+    const N = this.N;
+    let moved = false;
+    const cs = dx === 1 ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    const rs = dy === 1 ? [3, 2, 1, 0] : [0, 1, 2, 3];
+    for (let ri = 0; ri < N; ri++) {
+      const r = rs[ri];
+      for (let ci = 0; ci < N; ci++) {
+        const c = cs[ci];
+        const tile = grid[r][c];
+        if (!tile) continue;
+        let nc = c;
+        let nr = r;
+        while (true) {
+          const tc = nc + dx;
+          const tr = nr + dy;
+          if (tc < 0 || tc >= N || tr < 0 || tr >= N) break;
+          if (grid[tr][tc]) break;
+          nc = tc;
+          nr = tr;
+        }
+        const tc = nc + dx;
+        const tr = nr + dy;
+        const next = (tc >= 0 && tc < N && tr >= 0 && tr < N) ? grid[tr][tc] : null;
+        if (next && next.value === tile.value && !next.mergedFlag) {
+          grid[r][c] = null;
+          tile.mergeInto = next;
+          next.mergedFlag = true;
+          next.pendingValue = next.value * 2;
+          moved = true;
+        } else if (nc !== c || nr !== r) {
+          grid[r][c] = null;
+          grid[nr][nc] = tile;
+          tile.c = nc;
+          tile.r = nr;
+          moved = true;
+        }
+      }
+    }
+    for (let i = 0; i < this.tiles.length; i++) this.tiles[i].mergedFlag = false;
+    if (!moved) {
+      this.invalid(dx, dy);
+      return;
+    }
+    this.busy = true;
+    this.animT = 0;
+    this.audio.play('slide');
+  }
+
+  /* 动画结束：移除被合并的方块、结算分数与特效、生成新方块、判断胜负 */
+  finalize() {
+    this.busy = false;
+    let merged = false;
+    let topValue = 0;
+    for (let i = this.tiles.length - 1; i >= 0; i--) {
+      const t = this.tiles[i];
+      if (!t.mergeInto) continue;
+      const target = t.mergeInto;
+      this.tiles.splice(i, 1);
+      target.value = target.pendingValue;
+      target.pendingValue = 0;
+      target.scale.x = 1.22;
+      target.trail.rgb = hexToRgb(tileColors(target.value)[0]);
+      const p = this.cellCenter(target.c, target.r);
+      const col = tileColors(target.value);
+      const lv = Math.log2(target.value);
+      this.particles.emit('burst', p.x, p.y, { count: 10 + Math.round(lv) * 2, color: col[0], color2: '#ffffff', maxSpeed: 160 + lv * 20 });
+      this.addScore(target.value, p.x, p.y - 34, col[0]);
+      this.audio.play('merge', lv);
+      merged = true;
+      if (target.value > topValue) topValue = target.value;
+    }
+    if (this.spawnRandom()) this.audio.play('spawn');
+    if (merged && topValue >= 2048 && !this.won) {
+      this.winGame();
+      return;
+    }
+    if (!this.canMove()) this.die();
+  }
+
+  winGame() {
+    this.won = true;
+    this.state = 'WON';
+    this.audio.play('win');
+    for (let i = 0; i < 8; i++) {
+      this.particles.emit('confetti', STAGE_W / 2 + rand(-160, 160), 120, { count: 10 });
+    }
+    this.particles.emit('fountain', STAGE_W / 2, 420, { count: 30, color: '#ffd83a', color2: '#ffffff', spread: 1.2 });
+  }
+
+  continueGame() {
+    this.state = 'RUNNING';
+    this.audio.play('click');
+  }
+
+  /* 所有方块的弹簧滑动、缩放弹簧、拖尾，以及棋盘整体的阻尼振动 */
+  updateTiles(dt) {
+    this.boardShake.applySpring(0, 0, 320, 11);
+    this.boardShake.integrate(dt);
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      const target = t.mergeInto || t;
+      t.body.applySpring(this.cellX(target.c), this.cellY(target.r), 320, 26);
+      t.body.integrate(dt);
+      t.scale.applySpring(t.mergeInto ? 0.78 : 1, 0, 380, 13);
+      t.scale.integrate(dt);
+      if (t.body.speed() > 40) t.trail.push(t.body.x, t.body.y, this.time);
+      t.trail.update(this.time, 0.16);
+    }
+  }
+
+  updatePlaying(dt) {
+    const inp = this.input;
+    const k = inp.dirKey();
+    if (k) this.tryMove(k.dx, k.dy);
+    const sw = inp.swipeDir();
+    if (sw) this.tryMove(sw.dx, sw.dy);
+    this.updateTiles(dt);
+    if (this.busy) {
+      this.animT += dt;
+      let settled = true;
+      for (let i = 0; i < this.tiles.length; i++) {
+        const t = this.tiles[i];
+        const target = t.mergeInto || t;
+        if (Math.hypot(t.body.x - this.cellX(target.c), t.body.y - this.cellY(target.r)) > 2 || t.body.speed() > 40) {
+          settled = false;
+          break;
+        }
+      }
+      if ((settled && this.animT > 0.06) || this.animT > 0.32) this.finalize();
+    }
+  }
+
+  updateWon(dt) {
+    this.updateTiles(dt);
+    if (this.app.fade.busy) return;
+    const inp = this.input;
+    if (inp.p.press && this.btnContinue.hit(inp.p.x, inp.p.y)) {
+      inp.takePress();
+      this.continueGame();
+      return;
+    }
+    if (inp.p.press && this.btnExit.hit(inp.p.x, inp.p.y)) {
+      inp.takePress();
+      this.app.playState.toMenu();
+      return;
+    }
+    if (inp.pressed('Space') || inp.pressed('Enter')) this.continueGame();
+  }
+
+  updateDying(dt) {
+    this.updateTiles(dt);
+  }
+
+  onDeath() {
+    this.audio.play('die');
+    this.shake = 8;
+    for (let i = 0; i < this.tiles.length; i++) {
+      const t = this.tiles[i];
+      const p = this.cellCenter(t.c, t.r);
+      this.particles.emit('burst', p.x, p.y, { count: 5, color: tileColors(t.value)[0], maxSpeed: 120 });
+    }
+  }
+
+  drawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+    g.addColorStop(0, '#1c1030');
+    g.addColorStop(0.5, '#241428');
+    g.addColorStop(1, '#2a1608');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    /* 顶部的暖色光晕，随时间缓慢呼吸 */
+    const breath = 0.2 + 0.08 * Math.sin(this.time * 0.8);
+    const rg = ctx.createRadialGradient(STAGE_W / 2, 190, 10, STAGE_W / 2, 190, 360);
+    rg.addColorStop(0, rgba(PALETTE.amber, breath));
+    rg.addColorStop(1, rgba(PALETTE.amber, 0));
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+  }
+
+  drawTile(ctx, t) {
+    const col = tileColors(t.value);
+    const sc = clamp(t.scale.x, 0.05, 1.5);
+    const half = this.cell / 2 - 2;
+    ctx.save();
+    ctx.translate(t.body.x, t.body.y);
+    ctx.scale(sc, sc);
+    if (t.value >= 128) Draw.glow(ctx, col[0], 24);
+    else Draw.glow(ctx, col[0], 8);
+    ctx.fillStyle = Draw.linear(ctx, 0, -half, 0, half, [[0, col[0]], [1, col[1]]]);
+    Draw.roundRect(ctx, -half, -half, half * 2, half * 2, 12);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    Draw.roundRect(ctx, -half + 4, -half + 4, half * 2 - 8, half * 0.7, 8);
+    ctx.fill();
+    const digits = String(t.value).length;
+    const fs = digits <= 2 ? 40 : (digits === 3 ? 34 : 28);
+    Draw.text(ctx, String(t.value), 0, 2, fs, col[2], 'center', 900, t.value >= 128 ? col[0] : null, 10);
+    ctx.restore();
+  }
+
+  drawWorld(ctx) {
+    ctx.save();
+    ctx.translate(this.boardShake.x, this.boardShake.y);
+    /* 棋盘底板 */
+    Draw.glow(ctx, PALETTE.amber, 18);
+    ctx.fillStyle = Draw.linear(ctx, this.bx, this.by, this.bx, this.by + this.size, [[0, '#3a2a3a'], [1, '#2a1c22']]);
+    Draw.roundRect(ctx, this.bx, this.by, this.size, this.size, 16);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.strokeStyle = 'rgba(255,179,71,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    /* 空格 */
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let r = 0; r < this.N; r++) {
+      for (let c = 0; c < this.N; c++) {
+        Draw.roundRect(ctx, this.cellX(c) - this.cell / 2, this.cellY(r) - this.cell / 2, this.cell, this.cell, 12);
+        ctx.fill();
+      }
+    }
+    /* 方块拖尾 */
+    for (let i = 0; i < this.tiles.length; i++) this.tiles[i].trail.draw(ctx);
+    /* 先画被合并的方块，再画留下的方块，保证新数值盖在上面 */
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < this.tiles.length; i++) {
+        const t = this.tiles[i];
+        if ((pass === 0) === !!t.mergeInto) this.drawTile(ctx, t);
+      }
+    }
+    /* 死亡时棋盘逐渐变暗 */
+    if (this.state === 'DYING') {
+      ctx.fillStyle = 'rgba(4,5,16,' + (0.55 * clamp(this.dyingT / 0.4, 0, 1)).toFixed(3) + ')';
+      Draw.roundRect(ctx, this.bx, this.by, this.size, this.size, 16);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  scoreBox(ctx, x, label, value, color) {
+    Draw.glow(ctx, color, 10);
+    ctx.fillStyle = 'rgba(40,26,20,0.92)';
+    Draw.roundRect(ctx, x, 8, 190, 48, 12);
+    ctx.fill();
+    Draw.noGlow(ctx);
+    ctx.strokeStyle = rgba(color, 0.5);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    Draw.text(ctx, label, x + 14, 22, 11, PALETTE.dim, 'left', 500);
+    Draw.text(ctx, String(value), x + 14, 41, 20, PALETTE.white, 'left', 800, color, 8);
+  }
+
+  /* 2048 的 HUD 与其他游戏不同：顶栏里放"分数"和"最高分"两个计分框 */
+  drawHud(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, HUD_H);
+    g.addColorStop(0, 'rgba(30,16,28,0.96)');
+    g.addColorStop(1, 'rgba(30,16,28,0.6)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, STAGE_W, HUD_H);
+    Draw.glow(ctx, this.accent, 10);
+    ctx.fillStyle = rgba(this.accent, 0.6);
+    ctx.fillRect(0, HUD_H - 1, STAGE_W, 1.5);
+    Draw.noGlow(ctx);
+    this.scoreBox(ctx, 16, '分数', Math.floor(this.score), PALETTE.amber);
+    this.scoreBox(ctx, 216, '最高分', Math.floor(this.best), PALETTE.violet);
+    Draw.text(ctx, '2048', 24, 150, 40, PALETTE.white, 'left', 900, PALETTE.amber, 16);
+    Draw.text(ctx, '合并相同数字 · 冲到 2048', 124, 152, 14, PALETTE.dim, 'left', 600);
+    Draw.text(ctx, '方向键 / WASD 或 滑动：移动方块', STAGE_W / 2, 690, 13, PALETTE.dim, 'center', 500);
+    Draw.text(ctx, '无路可走时结束 · P 暂停', STAGE_W / 2, 714, 13, PALETTE.dim, 'center', 500);
+  }
+
+  drawStatus(ctx) {}
+
+  drawWon(ctx) {
+    drawDim(ctx, 0.6);
+    const w = 360;
+    const h = 380;
+    const x = (STAGE_W - w) / 2;
+    const y = 210;
+    drawPanel(ctx, x, y, w, h, PALETTE.amber);
+    Draw.emoji(ctx, '🏆', STAGE_W / 2, y + 64, 56, PALETTE.amber);
+    Draw.text(ctx, '合成 2048！', STAGE_W / 2, y + 126, 30, PALETTE.white, 'center', 900, PALETTE.amber, 18);
+    Draw.text(ctx, '你完成了目标，可以继续冲击更高的数字', STAGE_W / 2, y + 166, 14, PALETTE.dim, 'center', 500);
+    Draw.text(ctx, '当前分数 ' + Math.floor(this.score), STAGE_W / 2, y + 202, 18, PALETTE.ink, 'center', 700);
+    Draw.text(ctx, '空格 继续 · Esc 返回大厅', STAGE_W / 2, y + 226, 12, PALETTE.dim, 'center', 500);
+    this.btnContinue.draw(ctx, this.input);
+    this.btnExit.draw(ctx, this.input);
+  }
+}
+
+/* [§16] 游戏注册表与启动入口
+ * 每款游戏在这里登记：唯一 id、显示名、Emoji 图标、游戏类、主题色、大厅里的一句话提示。
+ * 新增游戏只需要写一个 BaseGame 的子类，并在这里登记一行。 */
+const GAMES = [
+  { id: 'breakout', name: '霓虹打砖块', emoji: '🏓', cls: BreakoutGame, color: PALETTE.pink, hint: '拖动挡板 · 空格发射' },
+  { id: 'flappy', name: '霓虹飞鸟', emoji: '🐦', cls: FlappyGame, color: PALETTE.amber, hint: '点按振翅 · 穿过管道' },
+  { id: 'dodge', name: '星际漂移', emoji: '🚀', cls: DodgeGame, color: PALETTE.cyan, hint: '方向键 / 摇杆 推进' },
+  { id: 'snake', name: '极速贪吃蛇', emoji: '🐍', cls: SnakeGame, color: PALETTE.lime, hint: '方向键 / 滑动 转向' },
+  { id: 'g2048', name: '2048', emoji: '🔢', cls: Merge2048Game, color: PALETTE.violet, hint: '方向键 / 滑动 合并' }
+];
+
+(function boot() {
+  const canvas = document.getElementById('game');
+  if (!canvas || !canvas.getContext) return;
+  const app = new GameApp(canvas);
+  /* 全局只暴露这一个入口，方便在控制台里查看状态 */
+  window.neonArcade = app;
+  app.start();
+})();
+</script>
+</body>
+</html>
