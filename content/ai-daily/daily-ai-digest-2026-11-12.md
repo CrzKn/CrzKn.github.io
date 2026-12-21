@@ -7,60 +7,60 @@ author: "CrzKn"
 
 ### 1. 我的 AI agent 们发现了一处没被记录的玛雅遗址？
 
-**链接**：https://news.ycombinator.com/item?id=50452455
+**链接**：[news.ycombinator.com/item?id=50452455](https://news.ycombinator.com/item?id=50452455)
 
 **说明**：【研究热点】作者让一组 AI agent 带着公开的卫星影像与 LiDAR 数据在尤卡坦半岛做筛查，报告称找到一处此前未被记录的大型玛雅建筑群，文章给出了比对图与推理链条。争议集中在可验证性：一种可能是数据本身早就公开、只是被重新"发现"，另一种可能是把已知遗址换了个名字；要确认只能等考古队实地踏勘。讨论里最受认同的一点是，这类工作真正稀缺的不是模型能力，而是能把"疑似"变成"确证"的领域专家。
 
 ### 2. AWS 开源 aws-emulator，代码由自主 AI agent 写成
 
-**链接**：https://news.ycombinator.com/item?id=50456631
+**链接**：[news.ycombinator.com/item?id=50456631](https://news.ycombinator.com/item?id=50456631)
 
 **说明**：【AI Coding】AWS 放出一个本地 AWS 服务模拟器的开源实现，官方说明里明确写着主体代码由自主 AI agent 完成；Werner Vogels 同步写了长文讨论"当 agent 写代码时，工程师的工作变成了什么"——定义接口契约、设计验证手段、判断哪些活根本不该交给 agent。讨论分成两派：一派认为这是 agent 工程化的标志性案例，另一派指出模拟器这类需求边界清晰、测试可自动生成，恰好是最适合 agent 的一类任务，不能外推。
 
 ### 3. 英伟达被曝准备让黄仁勋卸任 CEO
 
-**链接**：https://news.ycombinator.com/item?id=50459703
+**链接**：[news.ycombinator.com/item?id=50459703](https://news.ycombinator.com/item?id=50459703)
 
 **说明**：【AI 产业】华尔街日报报道英伟达董事会已在准备让黄仁勋离开 CEO 位置，同期另一篇报道称他与一名直接汇报给他的高管存在私人关系。讨论的关注点从八卦转向治理：一家市值与 AI 资本开支深度绑定的公司，在换帅窗口期的战略连续性怎么保证；以及董事会披露时机与投资者知情权之间的张力。
 
 ### 4. 美联航禁止第三方 AI agent 代客订票
 
-**链接**：https://news.ycombinator.com/item?id=50458900
+**链接**：[news.ycombinator.com/item?id=50458900](https://news.ycombinator.com/item?id=50458900)
 
 **说明**：【AI 安全】美联航更新服务条款，明确禁止第三方 AI agent 代替旅客完成订票，理由包括责任归属不清、支付欺诈风险，以及自动化抢票对库存与定价系统的冲击。讨论的落点是 agent 时代的身份与授权问题：网站如何区分"人在用助手"和"机器在批量操作"，以及现在这套 ToS 加验证码的粗糙手段还能撑多久——有人提出真正的解法是给 agent 发放可验证的授权凭证。
 
 ### 5. 线性规划能做权重空间编程吗
 
-**链接**：https://news.ycombinator.com/item?id=50452655
+**链接**：[news.ycombinator.com/item?id=50452655](https://news.ycombinator.com/item?id=50452655)
 
 **说明**：【研究热点】前一阵有工作展示模型可以直接读写自己的权重来获得新技能，这篇追问了一个更工程化的问题：既然改权重等于改参数，能不能把"该往哪改"写成一个线性规划来求最优解。结论是部分可行——LP 给出的稀疏编辑在分类、算术这类结构简单的任务上确实有效，但一旦能力需要多个方向非线性组合，解就退化成噪声，说明现在的"权重空间编程"更接近精细调参，还谈不上编译。
 
 ### 6. Atuin Threads：把你的 agent 会话同步到每一台机器
 
-**链接**：https://news.ycombinator.com/item?id=50453637
+**链接**：[news.ycombinator.com/item?id=50453637](https://news.ycombinator.com/item?id=50453637)
 
 **说明**：【AI Coding】做 shell 历史同步的 Atuin 推出 Threads，把各家编码 agent 的会话记录（Claude Code、Codex 等）跨设备同步，端到端加密。它解决的是一个正在变大的真实痛点：上下文全散落在不同机器的本地文件里，换台电脑就得从头解释一遍。讨论的质疑集中在密钥管理与冲突合并——会话不是纯文本追加，两个设备同时推进同一个任务时怎么合并，产品目前还没有好答案。
 
 ### 7. Show HN：Yogurt——免费、离线、开源的 Granola 替代品
 
-**链接**：https://news.ycombinator.com/item?id=50454625
+**链接**：[news.ycombinator.com/item?id=50454625](https://news.ycombinator.com/item?id=50454625)
 
 **说明**：【AI 产品】一个 MIT 协议的桌面应用，后台录音但不加入会议，用 whisper.cpp 或 Apple 的端上语音模型做转写，再用按硬件能力自动挑选的本地小模型做总结与问答，音频与笔记不出本机；需要前沿模型时，通过内置的本地 MCP server 把笔记主动交出去，而不是先传到某个云服务再转一手。作者的说法很直接：总结会议纪要不需要前沿模型，为隐私和订阅费纠结的人本来就不该被绑在云上。
 
 ### 8. Launch HN：Pomerado——把任意网站变成 agent 可用的 MCP
 
-**链接**：https://news.ycombinator.com/item?id=50455811
+**链接**：[news.ycombinator.com/item?id=50455811](https://news.ycombinator.com/item?id=50455811)
 
 **说明**：【AI 产品更新】YC F26 团队 Pomerado 发布自助平台：用自然语言描述任务后，agent 先真跑一遍流程（写 HTTP 请求或 Playwright 脚本）建立导航与交互路径，再据此生成可复用的确定性 MCP，一小时内交付，后续调用通常 5–30 秒返回。过程中由一个独立的 Guardian 模型按护栏审查 agent 的调用，并用合成输入跑测试防止 API 只对单个输入过拟合，最后由发布 agent 校验输入输出 schema；需要登录与 2FA 的站点走确定性登录流程，模型与录制器都不会读到用户凭据；运行失败会自动触发维护任务修好步骤。现已提供 MIT 开源的代码与免费托管版，与"让 agent 用浏览器慢慢点"相比，第一次多花时间、之后每次都快一个量级，适合高频重复的任务。
 
 ### 9. 律师为不上传敏感资料，用 8 张 V100 搭本地 AI 服务器值得吗
 
-**链接**：https://www.zhihu.com/question/2103844614528395225
+**链接**：[www.zhihu.com/question/2103844614528395225](https://www.zhihu.com/question/2103844614528395225)
 
 **说明**：【AI 安全】有律师为把客户资料留在内网，用 8 张 V100 搭了一台数千瓦功耗的本地推理服务器。讨论把账算得很细：数据不出内网确实能消掉相当一部分合规风险，但八卡机器的电费、散热噪音、运维与模型换代成本加起来，往往超过直接买企业版云服务；更现实的做法是本地小模型做脱敏与初筛、只把处理后的片段送去云端大模型，或者干脆用支持零数据留存的托管推理。
 
 ### 10. RTX 50 系显卡价格回落，5080 已跌 4000 元，现在该入手吗
 
-**链接**：https://www.zhihu.com/question/2103329068573840763
+**链接**：[www.zhihu.com/question/2103329068573840763](https://www.zhihu.com/question/2103329068573840763)
 
 **说明**：【AI 产业】RTX 5080 的零售价较发布时下跌约 4000 元，50 系整体出现回落。回答里给的原因包括新卡供给转好、二手与矿卡挤压、以及新增的推理需求更多流向数据中心而非消费卡。对"要不要买"的判断被拆成两种用途：打游戏的话现在是不错的窗口；想跑本地大模型则要看清显存——24 GB 这一档决定了能装下多大的量化模型，价格再低也绕不过这个门槛。

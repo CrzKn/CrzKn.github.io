@@ -7,60 +7,60 @@ author: "CrzKn"
 
 ### 1. Gemini 会把你的 Drive 文件和邮件送给人工标注员
 
-**链接**：https://news.ycombinator.com/item?id=50429426
+**链接**：[news.ycombinator.com/item?id=50429426](https://news.ycombinator.com/item?id=50429426)
 
 **说明**：【AI 安全】一个公开仓库整理了证据，指出 Gemini 在 Drive 与 Gmail 里的相关功能会把用户的文件与邮件内容送进人工标注与审核流程。争议的核心不是「能不能用数据改进模型」，而是用户以为自己在和纯自动系统打交道，中间却存在一个能读到内容的「人」的环节；对企业账号、律师函、病历这类场景，这条链路一旦成立，合规前提就变了。
 
 ### 2. E-means：用十分之一的迭代轮数超过 k-means
 
-**链接**：https://news.ycombinator.com/item?id=50429734
+**链接**：[news.ycombinator.com/item?id=50429734](https://news.ycombinator.com/item?id=50429734)
 
 **说明**：【研究热点】一个研究项目声称在同样数据上只用约十分之一的 epoch 就能达到甚至超过 k-means 的聚类质量，并放出了可视化与代码。讨论的有趣之处在于心理层面：k-means 被当成「早就解决了的经典算法」几十年，结果仍有可观的加速空间；对做向量索引、去重、召回粗排的工程团队，这类改进直接换算成集群账单。
 
 ### 3. Muse Ember：Meta 最小、最高效的模型
 
-**链接**：https://news.ycombinator.com/item?id=50429024
+**链接**：[news.ycombinator.com/item?id=50429024](https://news.ycombinator.com/item?id=50429024)
 
 **说明**：【研究热点】Meta 研究团队发布 Muse Ember，定位是自家参数规模最小、单位算力效率最高的模型。讨论没有停留在跑分，而是落在使用位置：这类小模型更可能被放进 agent 流水线当路由器、草稿模型或本地预处理器，把贵模型的调用挡在外面；真正的竞争点从「谁最强」变成「谁的每美元有效 token 更多」。
 
 ### 4. Anthropic 发布 Claude Fable 5.2 与 Claude Mythos 5.2
 
-**链接**：https://news.ycombinator.com/item?id=50429068
+**链接**：[news.ycombinator.com/item?id=50429068](https://news.ycombinator.com/item?id=50429068)
 
 **说明**：【AI 产品更新】Anthropic 于 11 月 9 日发布 Claude Fable 5.2 与 Claude Mythos 5.2，两者是同一个底层模型的不同交付形态：Fable 带完整的网络安全与生物安全护栏，面向所有用户开放；Mythos 不带这层护栏，需通过 Cyber 或生命科学验证计划申请。价格为每百万 token 输入 8 美元、输出 40 美元，另有快跑模式（输入 16 美元、输出 80 美元）把生成速度提升最多 2.5 倍，常规输出也比 5.1 快约 30%。官方基准里 FrontierCode 2.0 达 49.1%、FrontierSWE v2 达 69.9%，均高于 Opus 5.5 与 GPT-6 Astra；演示中最扎眼的是 1000 个 agent 协作 30 小时形式化费马大定理，以及 1000 多个子 agent 连续 8 天从空目录写出一个能在笔记本上启动的操作系统。与上一代的差别不只是分数，而是「高能力模型 + 可申请解除的安全护栏」这套分层交付第一次被做成标准产品。
 
 ### 5. Fable 5.2 一次成型做出了侄子梦想中的游戏
 
-**链接**：https://news.ycombinator.com/item?id=50433659
+**链接**：[news.ycombinator.com/item?id=50433659](https://news.ycombinator.com/item?id=50433659)
 
 **说明**：【AI Coding】一位开发者让 Fable 5.2 按侄子描述的设想直接生成完整可玩的游戏，一次对话成型，没有反复调 bug 的循环。讨论分两派：一派认为这展示了「从想法到可运行原型」的成本已经趋近于零，做玩具、做内部工具、做教学 demo 的门槛彻底消失；另一派提醒 one-shot 演示的幸存者偏差——被展示的是成功的那一次，失败的那些没人贴出来，而生产环境要的恰恰是可复现。
 
 ### 6. TPU 8tx 与 TPU 8i Max
 
-**链接**：https://news.ycombinator.com/item?id=50432831
+**链接**：[news.ycombinator.com/item?id=50432831](https://news.ycombinator.com/item?id=50432831)
 
 **说明**：【AI 产业】Google 公布两款新 TPU：8tx 偏训练、8i Max 偏推理，主打更高的内存带宽与更低的单位 token 成本。讨论把它放进两条竞争线里看：一条是对 Nvidia 的替代压力，另一条是自研芯片对外供货的节奏——当模型公司开始多云采购、把训练与推理拆到不同硬件上，算力的定价权就从单一供应商手里被稀释。
 
 ### 7. Show HN：Someone Was Here——看看你不在时是谁用了你的 Mac
 
-**链接**：https://news.ycombinator.com/item?id=50429812
+**链接**：[news.ycombinator.com/item?id=50429812](https://news.ycombinator.com/item?id=50429812)
 
 **说明**：【AI 产品】一个 macOS 菜单栏工具，用 Apple Vision 加本地 Core ML 做离线人脸识别：只要坐在你电脑前的人不是本人，就拍照并推送到 iPhone——即使对方知道密码也躲不过。全部推理在本机完成、不上传，基础功能免费，实时远程提醒通过 4.99 美元一次性买断解锁，可接 Pushover、ntfy、Telegram 或 webhook。争议落在使用场景上：共享设备与家庭电脑里，「偷偷拍下家人」的正当性、误识别带来的误会，都不是技术能回答的问题。
 
 ### 8. CoreWeave 债券收益率突破 16%，AI 信用风险抬头
 
-**链接**：https://news.ycombinator.com/item?id=50435660
+**链接**：[news.ycombinator.com/item?id=50435660](https://news.ycombinator.com/item?id=50435660)
 
 **说明**：【AI 产业】算力租赁商 CoreWeave 的债券收益率升破 16%，被解读为市场对 AI 相关债务的定价开始转向。讨论的推演很具体：这类公司的资产是折旧极快的 GPU，负债是长期债券，一旦租金价格下行或客户集中度出问题，现金流与债务期限就会错配；而 16% 的票息本身意味着债权人已经在按「有相当概率出事」来收费。
 
 ### 9. 英伟达突发「史上最大 GPU 盗窃案」，价值 1140 万美元的硬件失踪
 
-**链接**：https://www.zhihu.com/question/2102838731207963818
+**链接**：[www.zhihu.com/question/2102838731207963818](https://www.zhihu.com/question/2102838731207963818)
 
 **说明**：【AI 产业】有消息称英伟达确认一批价值约 1140 万美元的 GPU 硬件失踪，被媒体称为史上最大规模的 GPU 盗窃案。讨论顺着两个方向展开：一是供应链与仓储环节的管控漏洞，高价值、易转手、体积小的特性让 GPU 成了天然的走私标的；二是黑市需求从哪来——当算力本身就是稀缺商品，被偷的卡几乎不愁买家，这反过来又会推高整个流通环节的保险与安保成本。
 
 ### 10. 张朝阳说从来不看 AI 漫剧，AI 让内容产生「塑料感」，像化肥催熟的西红柿没有味
 
-**链接**：https://www.zhihu.com/question/2102717260867559519
+**链接**：[www.zhihu.com/question/2102717260867559519](https://www.zhihu.com/question/2102717260867559519)
 
 **说明**：【AIGC】张朝阳表示自己从不看 AI 漫剧，理由是 AI 生成的内容有一种「塑料感」，像化肥催熟的西红柿——长得规整，但没有味道。讨论把「塑料感」拆成可指认的东西：缺少意外的细节、情绪曲线过于平滑、每个镜头都在平均值上。反方则认为这只说明当前提示词与工作流还不够细，工具的上限远未到；双方真正的分歧是，内容的「味道」究竟来自生成能力，还是来自创作者愿意承担的不完美。

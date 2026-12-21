@@ -7,60 +7,60 @@ author: "CrzKn"
 
 ### 1. 亚马逊发布 Amazon Ergo：快速、低成本的开源权重前沿模型
 
-**链接**：https://www.aboutamazon.com/amazon-ergo
+**链接**：[www.aboutamazon.com/amazon-ergo](https://www.aboutamazon.com/amazon-ergo)
 
 **说明**：【AI 产品更新】亚马逊前沿模型研究团队（FMR）12 月 1 日发布 Amazon Ergo，一款面向软件工程与企业 agent 工作流的开源权重推理模型，主打快与便宜，可完全在自有硬件上运行或用自有数据定制。谁发布：亚马逊 FMR；发布内容：Ergo，在 DeepSWE、AutomationBench-AA、Terminal-Bench Science 0.1 等 agent 基准上，七项编程基准均列美国开源权重模型第一、对比的全部开源模型中第一或第二，在从零售到芯片设计的 held-out 真实任务上超过所有受测开源模型及上一代闭源 GPT-5.5 与 Opus 4.8；谁能用：以完全开放权重形式放出，可自行下载部署；价格与效率：AI SWE 任务平均 14.3 分钟、1.41 美元，比 Kimi K3.1 Pro 快约 50%、成本低约 10%。与上一代的主要差别是，它把「开源权重」和「企业级 agent 能力」放在一起，用上一代闭源模型的性能作对照，而非只追公开榜单分数。
 
 ### 2. 密码末日？关于 AI 公司破解加密的不负责任传闻
 
-**链接**：https://www.argmin.net/p/cryptopocalypse
+**链接**：[www.argmin.net/p/cryptopocalypse](https://www.argmin.net/p/cryptopocalypse)
 
 **说明**：【AI 安全】Ben Recht 撰文批评围绕「AI 破解加密」的传闻营销。11 月 26 日 Scott Aaronson 发文暗示 AI 实验室握有密码学「重磅炸弹」，媒体跟进、马斯克为「已破解 2048 位 RSA」的传言背书；11 月 30 日 Anthropic 公布的实际结果只是一个纯理论成果——针对某个特定后量子加密方案的「星系级」准多项式量子算法，所需比特比宇宙原子还多，且依赖尚不存在的量子计算机，被作者称为「什么都没有的结果」。争议不在成果本身，而在披露节奏：先把消息放给密码学专家和加密货币圈、任由恐慌扩散再澄清，而这类结果本可直接挂到 arXiv 或 GitHub。作者由此把矛头指向 AI 公司的安全叙事与传播方式。
 
 ### 3. Claude 的 5 分钟缓存与 GPT 的 30 分钟缓存：暂停的代价
 
-**链接**：https://www.requesty.ai/blog/claude-5-minute-prompt-cache
+**链接**：[www.requesty.ai/blog/claude-5-minute-prompt-cache](https://www.requesty.ai/blog/claude-5-minute-prompt-cache)
 
 **说明**：【AI Coding】Requesty 分析 30 天跨 Claude Code、OpenCode、Codex 等工具的真实编码流量发现：因开发者离开导致 prompt 缓存过期、需要重建，吃掉了 Claude 账单的 23.1%，而 GPT 只有 9.3%。差距集中在 5 到 30 分钟的短暂停顿——Claude 损失 15.2%，GPT 仅 0.8%；超过 30 分钟后两边缓存都已失效，损失大致相同。根因是默认 TTL：Claude 为 5 分钟，GPT-6.1 Sol 为 30 分钟，而两者的缓存读写倍率其实相同。在同样 2 美元/10 美元每百万 token 的 Sonnet 5.5 与 GPT-6.1 Sol 上，一次短暂停的预期成本分别是 0.28 美元和 0.008 美元，相差 34 倍。作者实测用 max_tokens:0 的自适应保活 ping 可净省 8% 到 9%，并建议把缓存寿命当作编码 agent 预算的一级条目，而非只看每 token 报价。
 
 ### 4. Show HN：GitDB —— 为 AI 编程 agent 打造的 Git 服务，省 65% token
 
-**链接**：https://gitdb.net
+**链接**：[gitdb.net](https://gitdb.net)
 
 **说明**：【AI Coding】KEYES AI 发布 GitDB，一个原生面向 Claude Code、Cursor 等编程 agent 的 Git 托管服务，解决 token 浪费与本地仓库膨胀两个问题。它提供 MCP 端点让 agent 直接操作 AST 索引，可按函数名读写、走调用图、对比单个函数；作者基准称代码查询比 grep 加区间读少用 65% token，比读整文件少 95%。另一个卖点是零克隆安全：agent 无需本地副本，全部通过 MCP 读取、编辑和提交，源码不必落到 agent 沙箱或远程笔记本上，降低泄露风险。底层仍是标准 Git，人类开发者可正常 clone、pull、push，并带 PR、issue 与任务板，提供免费层。
 
 ### 5. CellGemma：预测细胞反应，加速癌症研究
 
-**链接**：https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma/
+**链接**：[blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma/](https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma/)
 
 **说明**：【研究热点】Google DeepMind 推出 CellGemma，目标是预测细胞对不同干预的反应，以加速癌症研究。看点在于把湿实验里的「细胞反应」变成一个可建模的预测任务：如果模型能可靠预测，研究者可以先用计算筛掉大量无效方案，把实验集中在更有希望的方向上。难点同样明显——细胞反应高度依赖上下文，训练数据与真实实验室之间的分布偏移，很容易让模型在纸面上准确、在实验台上失准。
 
 ### 6. DeepSeek 开源生产级昇腾推理代码，称国产算力已能按最高标准提供 AI 推理服务
 
-**链接**：https://www.zhihu.com/question/2111195290569131837
+**链接**：[www.zhihu.com/question/2111195290569131837](https://www.zhihu.com/question/2111195290569131837)
 
 **说明**：【AI 产业】DeepSeek 开源了生产级的昇腾推理代码，并称国产算力已经能够按最高标准提供 AI 推理服务。讨论集中在两点：一是这套代码是否真能在生产环境里稳定跑满主流模型的吞吐与时延要求，二是它把「国产芯片 + 国产模型」的组合从可用推向可部署，对依赖单一算力来源的团队意味着多一个现实选项。质疑则指向开源代码与真实规模化部署之间的差距，以及生态工具链是否跟得上。
 
 ### 7. 究竟是我们高估了黎曼猜想的难度，还是低估了 AI？
 
-**链接**：https://www.zhihu.com/question/2107811957806059845
+**链接**：[www.zhihu.com/question/2107811957806059845](https://www.zhihu.com/question/2107811957806059845)
 
 **说明**：【研究热点】围绕黎曼猜想与 AI 能力的讨论再度升温。一派认为近期多个数学突破说明模型已经能参与真正的难题研究，「难度被高估」；另一派强调形式化验证、人类设定问题框架与结果核验仍是关键环节，模型产出并不等于独立解决。争论的核心其实不是某个猜想本身，而是该如何界定「AI 做数学」的贡献边界——是把模型当作推理引擎，还是当作需要严格验证的草稿生成器。
 
 ### 8. Anthropic 宣布推迟下一代 AI 模型训练至少六周，并呼吁立法限制 RSI 速度
 
-**链接**：https://www.zhihu.com/question/2111025423232586210
+**链接**：[www.zhihu.com/question/2111025423232586210](https://www.zhihu.com/question/2111025423232586210)
 
 **说明**：【AI 安全】Anthropic 宣布把下一代 AI 模型的训练至少推迟六周，并呼吁通过立法限制递归自我改进（RSI）的速度。支持者认为这是少见的主动降速，给安全评估与治理留出时间；反对者质疑自我约束缺乏可执行性，也担心「由谁定义合适的速度」没有共识，单方面行动只会削弱竞争力而不改变行业整体节奏。争论落在该把这类决定交给企业内部、行业协议还是法律强制。
 
 ### 9. 豆包工作开始面向医护群体免费，真能对医护人员有帮助吗？
 
-**链接**：https://www.zhihu.com/question/2111143574821495442
+**链接**：[www.zhihu.com/question/2111143574821495442](https://www.zhihu.com/question/2111143574821495442)
 
 **说明**：【AI 产品】豆包工作版开始面向医护群体免费开放。从产品形态看，它把通用助手能力切进医疗场景，涉及的典型任务包括整理病历、检索资料、撰写文书与科普内容；支持方认为能明显减少重复性文案工作，反对方则强调医疗信息的准确性与隐私要求远高于一般办公，错误建议的责任归属和患者数据如何处置，都不是免费策略本身能回答的问题。讨论的实质是通用 AI 工具进入高专业门槛行业时，能力边界该怎么划。
 
 ### 10. 阿里 TaoLive 团队更新 Taomate-F1 权重，生成关键帧之间的视频与音频
 
-**链接**：https://huggingface.co/TaoLiveAIGC/TaoMate-H3-FL2VA
+**链接**：[huggingface.co/TaoLiveAIGC/TaoMate-H3-FL2VA](https://huggingface.co/TaoLiveAIGC/TaoMate-H3-FL2VA)
 
 **说明**：【AIGC】阿里 TaoLive AIGC 团队 12 月 1 日更新 Taomate-F1 适配器权重，默认切换到训练第 2400 步的 checkpoint，文件约 2.48 GB。它做的是给定首帧与尾帧、生成两者之间的视频和音频：输入起始图、目标图、文字提示和时长，分段填充过渡，还可以继续接下一个目标图。需要注意的是它是适配器而非独立生成器，必须搭配 MiniMax H3 的首尾帧模块；公开示例用 8 张 GPU、每块 3 步去噪，支持 5、10、15、30 秒时长，尚未证明单卡上的效果。看点在于用首尾帧直接指定镜头边界，比整段提示词更可控；代价是仍需额外基础模型和多卡配置。

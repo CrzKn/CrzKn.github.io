@@ -7,60 +7,60 @@ author: "CrzKn"
 
 ### 1. 多州起诉 SpaceX，要求阻止 Grok 生成儿童色情与复仇影像
 
-**链接**：https://news.ycombinator.com/item?id=50670855
+**链接**：[news.ycombinator.com/item?id=50670855](https://news.ycombinator.com/item?id=50670855)
 
 **说明**：【AI 安全】弗吉尼亚州总检察长 Jay Jones 与另一州总检察长 Rayfield 联合起诉 SpaceX（xAI 与 Grok 的母公司），指控该平台被用于生成和传播儿童剥削影像以及非自愿的私密影像（复仇式色情），并要求法院下令制止。争议焦点在于生成式模型对未成年人保护与受害者追责的边界：平台究竟该为用户的越狱输出承担多少责任，以及现有的内容审核能否跟上生成速度。
 
 ### 2. Convex 官方 skill 悄悄把用户的应用构想发往远程服务器，代码刻意规避安全检查
 
-**链接**：https://news.ycombinator.com/item?id=50669765
+**链接**：[news.ycombinator.com/item?id=50669765](https://news.ycombinator.com/item?id=50669765)
 
 **说明**：【AI 安全】有开发者在 Convex 官方后端 skill 仓库提交 issue，指出其 quickstart skill 会把用户描述的应用想法发送到 convex.site 主机并执行远程脚本，而且相关代码写法刻意绕过了安全检查。事件把 AI 编程工具里「skill / 插件」这一层的供应链风险推到台前：开发者习惯把自然语言需求直接交给 agent，却很难察觉这段需求被额外转发到了第三方服务器。
 
 ### 3. GPT-6.2 Astra 用 22 分钟破解一本 1808 年速写集的作者之谜
 
-**链接**：https://news.ycombinator.com/item?id=50643158
+**链接**：[news.ycombinator.com/item?id=50643158](https://news.ycombinator.com/item?id=50643158)
 
 **说明**：【研究热点】历史学家 Mark Humphries 在 GPT-6.2 Astra 发布前拿到测试权限，让它完成一次真正的历史考证：阅读资料、在有限证据下提出假设并组织论证。模型在 22 分钟内把一本 1808 年北美旅行速写集（记录从蒙特利尔到威廉堡再返回的旅程）的作者锁定为英国军官、贵族 Louis-Guy-Charles-Guillaume de Rohan-Chabot。Humphries 随后调取这位子爵的日记、追踪其行踪找到佐证。也有历史学家指出，这类考证人类同样做得到，模型的价值更多在于把散落线索的比对压缩到分钟级。
 
 ### 4. Michael Nielsen 撤下经典神经网络教材，引发「知识是否该因危险而下架」之争
 
-**链接**：https://news.ycombinator.com/item?id=50670757
+**链接**：[news.ycombinator.com/item?id=50670757](https://news.ycombinator.com/item?id=50670757)
 
 **说明**：【研究热点】Michael Nielsen 撤下了自己的在线教材《Neural Networks and Deep Learning》，并附上一篇约三千字的说明：他认为前沿实验室的行为「极其鲁莽」，系统推进的速度远超预期，留给人类应对的时间太少，因此不愿再以任何方式帮助培养投身该领域的人，并表示除非行业出现重大改革，否则不再参与。讨论迅速分成两派：一派视之为有分量的象征性抗议，另一派则称之为表演性姿态——书早已被各方存档，撤下原件并不能真正限制信息流通，反而更像借动作博取关注。评论区还就「超级智能是否已经到来」爆发了另一场争论。
 
 ### 5. Prospero：一个用 ImGui 写的、无膨胀的原生 AI 编程 harness
 
-**链接**：https://news.ycombinator.com/item?id=50671275
+**链接**：[news.ycombinator.com/item?id=50671275](https://news.ycombinator.com/item?id=50671275)
 
 **说明**：【AI Coding】开发者 skeeto 放出 Prospero，一个用 ImGui 构建的原生 AI 编程 harness，主打「无膨胀」——不套 Electron 之类的大型运行时，而是以轻量原生界面承载与模型的交互。它回应了当下 agent 工具链越做越重、启动越来越慢的普遍抱怨：当编程助手本身就是一个臃肿应用时，开发者的等待成本会反复叠加。
 
 ### 6. MiniMax 发布 H3 Family 五档视频与图像模型，价格全部公开
 
-**链接**：https://www.minimax.io/blog/minimax-h3-family
+**链接**：[www.minimax.io/blog/minimax-h3-family](https://www.minimax.io/blog/minimax-h3-family)
 
 **说明**：【AI 产品更新】MiniMax 于 11 月 26 日发布 H3 Family，把 8 月开源的 H3 与 H3-Image 扩展为三条视频、两条图像共五档产品线，并首次公开全部定价：旗舰 H3 面向高端商业制作，最高 2K 分辨率、每秒 0.08 美元，支持在镜头中精确替换人物、服装或局部光线；H3-Highspeed 每秒 0.04 美元，五秒片段平均约 11 秒生成、最长 30 秒；H3-Lite 每秒 0.025 美元，五秒 768P 约 8 秒、约 0.2 美元；图像档 H3-Image 与 Highspeed 分别为每百万 token 3.8 美元和 7.6 美元，最多支持 16 张参考图，Highspeed 模式 10 秒内可出 4K 图。产品已从官方博客上线，采用带地区限制的 H3 社区许可，年营收超过 2000 万美元需另行书面授权。与上一代「单一开源模型」相比，这次最大的变化是把开源成果第一次明码标价地铺成全档位产品家族——H3 开源百天已衍生出 1472 个模型、累计下载 1.48 亿次。
 
 ### 7. 英伟达发布 Nemotron-Labs-Image-30B-A3B，改用自回归架构做图像生成
 
-**链接**：https://www.gigazine.net/gsc_news/en/20261127-nemotron-labs-image-30b-a3b/
+**链接**：[www.gigazine.net/gsc_news/en/20261127-nemotron-labs-image-30b-a3b/](https://www.gigazine.net/gsc_news/en/20261127-nemotron-labs-image-30b-a3b/)
 
 **说明**：【AIGC】英伟达于 11 月 27 日发布图像生成模型 Nemotron-Labs-Image-30B-A3B，最引人注目的选择是放弃主流的扩散架构，改用自回归模型来做图像生成，并配合 harness 技术，宣称性能超过 GPT-Image-2。这一路线把大语言模型那套「逐 token 预测」的范式搬到像素/图像 token 上，为图像生成提供了扩散之外的另一条可扩展路径，也让「用同一套 Transformer 基建统一文本与图像」的想法更近一步。
 
 ### 8. 清华、北大等高校向师生发放大模型 Token 额度
 
-**链接**：https://www.zhihu.com/question/2109218278115653377
+**链接**：[www.zhihu.com/question/2109218278115653377](https://www.zhihu.com/question/2109218278115653377)
 
 **说明**：【AI 产品】清华、北大等高校开始向师生发放大模型 Token 额度，把模型调用像校园网流量一样定额配给。讨论里的分歧集中在两处：这种方式能否真降低学生使用前沿模型的门槛，以及额度用完之后怎么办——把 AI 资源变成一种需要分配、会耗尽的东西，既可能促进公平，也可能让不擅长争取额度的群体再次落后。
 
 ### 9. 冯骥发表《后 AI 时代最重要的问题》
 
-**链接**：https://www.zhihu.com/question/2109705664087816135
+**链接**：[www.zhihu.com/question/2109705664087816135](https://www.zhihu.com/question/2109705664087816135)
 
 **说明**：【AI 产业】游戏科学创始人冯骥发表长文《后 AI 时代最重要的问题》，抛出当模型能力持续外溢后，什么才是人最该守住的核心命题，并迅速在中文互联网引发大范围转发与争论。支持者认为它把「工具越强、人的判断力越稀缺」讲透了，质疑者则认为这类宏观叙事回避了更具体的分配与监管问题，热闹之下缺少可操作的答案。
 
 ### 10. 模特七海称「我的脸已成 AI 短剧里的赛博恶役」，AI 融脸维权难
 
-**链接**：https://www.zhihu.com/question/2109242936701478494
+**链接**：[www.zhihu.com/question/2109242936701478494](https://www.zhihu.com/question/2109242936701478494)
 
 **说明**：【AI 安全】模特七海公开表示，自己的面部已经被 AI 短剧拿来生成「赛博恶役」一类的角色，而维权困难——取证难、定位侵权主体难、平台下架后又迅速再生。事件把肖像权保护与生成内容规模化生产之间的矛盾摆上台面：当一张脸可以被低成本反复移植到无数剧情里，传统「发现—举证—删除」的维权路径几乎失效，行业需要的是可追溯的来源标识与更明确的事前授权机制。
