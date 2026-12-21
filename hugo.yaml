@@ -75,19 +75,23 @@ languages:
           pageRef: "/posts"
           weight: 3
           pre: "✎"
+        - name: AI观察员
+          pageRef: "/ai-daily"
+          weight: 4
+          pre: "◈"
         - name: 故码集
           pageRef: "/code"
-          weight: 4
+          weight: 5
           pre: "⌘"
         - name: 标签
           pageRef: "/tags"
-          weight: 5
+          weight: 6
           pre: "#"
         - name: 归档
           pageRef: "/archives"
-          weight: 6
+          weight: 7
           pre: "▤"
         - name: 关于
           pageRef: "/about"
-          weight: 7
+          weight: 8
           pre: "◉"
