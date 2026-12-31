@@ -21,7 +21,7 @@ author: "CrzKn"
 
 **链接**：[anthropic.com/claude-opus-5-6-and-sonnet-5-6](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)
 
-**说明**：【AI Coding】Anthropic 推出 Claude Opus 5.6 与 Sonnet 5.6，两款模型提升代理编程、分析与设计能力。官方基准中 Opus 5.6 在 FrontierCode 2.0 得 57.6%，Sonnet 5.6 得 52.1%；后者每次调用最多 52.1% 的同时在网页等端强调可用性。Sonnet 5.6 已设为 claude.ai 免费层默认，两模型逐步进入 Claude Duet；Opus 与 Sonnet 的每 token 价格保持原档，实际用量另计。高风险领域的保守防护让 Opus 暂缓普遍发布，部分正当请求可能被转至旧模型，这也引发对能力可用性的权衡。
+**说明**：【AI Coding】Anthropic 推出 Claude Opus 5.6 与 Sonnet 5.6，两款模型提升代理编程、分析与设计能力。官方基准中 Opus 5.6 在 FrontierCode 2.0 得 57.6%，Sonnet 5.6 得 52.1%。Sonnet 5.6 已设为 claude.ai 免费层默认，两模型逐步进入 Claude Duet；每 token 定价维持原档，实际用量另计。高风险领域的保守防护让 Opus 暂缓普遍发布，部分正当请求可能被转至旧模型，这也引发对能力可用性的权衡。
 
 ### 4. 谷歌推出 Nano Banana Pro 3：更高保真图像生成与编辑
 
