@@ -27,7 +27,7 @@ author: "CrzKn"
 
 **链接**：[the-decoder.com/openais-desktop-app-kept-sending-local-code-to-its-servers-despite-privacy-opt-outs](https://the-decoder.com/openais-desktop-app-kept-sending-local-code-to-its-servers-despite-privacy-opt-outs/)
 
-**说明**：【AI Coding】报道引述 报道引述 OpenAI 产品经理确认，Codex 桌面端的 Git 差异摘要上报走了独立代码路径，未沿用其他分析的隐私开关，导致关闭相关选项的用户仍可能上报代码。报道称该问题自 6 月引入，随后上报能力已被停用。争议在于私有仓库的隐私承诺是否真正落实：报道只明确了变更摘要路径，尚不清楚受影响人数。
+**说明**：【AI Coding】报道引述 OpenAI 产品经理确认，Codex 桌面端的 Git 差异摘要上报走了独立代码路径，未沿用其他分析的隐私开关，导致关闭相关选项的用户仍可能上报代码。报道称该问题自 6 月引入，随后上报能力已被停用。争议在于私有仓库的隐私承诺是否真正落实：报道只明确了变更摘要路径，尚不清楚受影响人数。
 
 ### 5. 微软 TRELLIS.3 技术报告：让生成、检查和修改共用同一 3D 几何
 
